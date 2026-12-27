@@ -79,19 +79,24 @@ See the [Bambu Lab wiki](https://wiki.bambulab.com/en/bambu-studio/export-filame
 
 ## Development
 
-Use Node.js 22.13+ on the 22.x line, or Node.js 24 and later.
+Use the latest Node.js 24 or 26 release. CI tests both versions.
 
 ```sh
 npm ci
-npm run dev          # starts local server with live reload
+npm run dev          # live reload on http://127.0.0.1:3333
+npm run build        # generate the static site in dist/
 npm run check        # lint, ast-grep and type checks
 npm run fix          # apply available ast-grep and ESLint fixes
 npm run test:unit    # converter regression tests
-npx playwright install chromium
-npm run e2e          # import a batch and verify the downloaded INI
+npx playwright install chromium --only-shell
+npm run e2e          # check both the Pages build and the dev server
 ```
 
-Zero runtime dependencies. Static site -- no build step required for the frontend.
+The development server uses esbuild's watch and serve APIs. Set `PORT` to change the port. It serves the app from memory on loopback and reloads the page when the HTML, CSS, application modules or vendor bundle change.
+
+The two application modules stay native ES modules. A relative import map points `@voxpelli/typed-utils` and `@voxpelli/dom-utils` to one local `vendor.js` bundle. Add any new browser imports to `scripts/vendor.js` too. Node tests use the packages directly.
+
+GitHub Pages publishes `dist/`. Run `npm run build` followed by `npm run e2e-serve` to preview those files without the live-reload client.
 
 ## Built with
 

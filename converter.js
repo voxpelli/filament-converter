@@ -1,3 +1,6 @@
+import { createChild } from '@voxpelli/dom-utils';
+import { typedObjectKeys } from '@voxpelli/typed-utils';
+
 import { convertProfile, generateBundle, mergeProfiles, parseProfile } from './lib/converter.js';
 
 /** @import { ConvertedProfile, FirmwareType, PrinterTarget } from './lib/converter.js' */
@@ -257,7 +260,7 @@ function processAll () {
 /**
  * @typedef PreviewGroup
  * @property {string} title
- * @property {Record<string, string>} fields
+ * @property {Partial<Record<keyof ConvertedProfile, string>>} fields
  */
 
 function renderPreview () {
@@ -360,20 +363,18 @@ function renderPreview () {
     },
   ];
 
-  /** @type {Record<string, string | number | boolean | undefined>} */
-  const indexable = /** @type {Record<string, string | number | boolean | undefined>} */ (/** @type {unknown} */ (active));
-
   for (const group of groups) {
-    const hasValues = Object.keys(group.fields).some((k) => indexable[k] !== undefined && indexable[k] !== '');
+    const keys = typedObjectKeys(group.fields);
+    const hasValues = keys.some((k) => active[k] !== undefined && active[k] !== '');
     if (!hasValues) continue;
 
-    const heading = document.createElement('h3');
-    heading.textContent = group.title;
-    previewListEl.append(heading);
+    createChild(previewListEl, 'h3', undefined, group.title);
 
     const dl = document.createElement('dl');
-    for (const [key, label] of Object.entries(group.fields)) {
-      const val = indexable[key];
+    for (const key of keys) {
+      const label = group.fields[key];
+      if (label === undefined) continue;
+      const val = active[key];
       if (val === undefined || val === '') continue;
 
       let displayValue = String(val);
@@ -381,9 +382,8 @@ function renderPreview () {
         displayValue = `${val} (capped from ${active._rawMVS})`;
       }
 
-      const dt = document.createElement('dt');
-      dt.textContent = label;
-      const dd = document.createElement('dd');
+      createChild(dl, 'dt', undefined, label);
+      const dd = createChild(dl, 'dd');
 
       // Colour swatch next to filament type
       if (key === 'filament_type' && active.filament_colour && /^#[\da-f]{6}$/i.test(active.filament_colour)) {
@@ -394,8 +394,6 @@ function renderPreview () {
       }
 
       dd.append(displayValue);
-      dl.append(dt);
-      dl.append(dd);
     }
     previewListEl.append(dl);
   }

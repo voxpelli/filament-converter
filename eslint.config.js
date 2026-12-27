@@ -1,6 +1,7 @@
 import { voxpelli } from '@voxpelli/eslint-config';
 
 export default [
+  { ignores: ['dist/**'] },
   ...voxpelli({
     noMocha: true,
   }),

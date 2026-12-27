@@ -50,3 +50,14 @@ test('only the last valid file per name reaches the download', async ({ page }) 
   await expect(status).not.toContainText('Skipped');
   await expect(page.locator('#profile-chips')).toContainText('Corrected');
 });
+
+test('serves native modules and a local vendor bundle', async ({ page, request }, testInfo) => {
+  const vendor = page.waitForResponse('**/vendor.js');
+  const app = page.waitForResponse('**/lib/converter.js');
+  await page.goto('/');
+  expect((await vendor).ok()).toBe(true);
+  expect(await (await app).text()).toContain("from '@voxpelli/typed-utils'");
+  const reload = page.locator('script').filter({ hasText: 'new EventSource' });
+  await expect(reload).toHaveCount(testInfo.project.name === 'dev' ? 1 : 0);
+  expect((await request.get('/package.json')).status()).toBe(404);
+});
