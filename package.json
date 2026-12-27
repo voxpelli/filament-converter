@@ -9,12 +9,13 @@
     "url": "git+https://github.com/voxpelli/filament-converter.git"
   },
   "engines": {
-    "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
+    "node": "^22.13.0 || >=24.0.0"
   },
   "type": "module",
   "scripts": {
     "build:0": "run-s clean",
     "build": "run-s build:*",
+    "check:ast-grep": "ast-grep scan",
     "check:installed-check": "installed-check --engine-check",
     "check:knip": "knip",
     "check:lint": "eslint",
@@ -27,7 +28,9 @@
     "dev": "run-p dev:*",
     "e2e-serve": "npm run dev:serve -- --no-open --no-ui",
     "e2e": "playwright test",
-    "fix": "eslint --fix",
+    "fix": "run-s fix:*",
+    "fix:ast-grep": "ast-grep scan --update-all",
+    "fix:lint": "eslint --fix",
     "husky-disable": "git config --unset core.hooksPath",
     "husky-enable": "husky",
     "test:unit": "c8 --reporter=html --reporter=cobertura --reporter=text node --test \"test/unit/**/*.spec.js\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit-report.xml",
@@ -36,13 +39,15 @@
     "test": "run-s check test:*"
   },
   "devDependencies": {
+    "@ast-grep/cli": "^0.44.1",
     "@playwright/test": "^1.58.2",
-    "@types/node": "^22.19.15",
+    "@types/node": "^22.20.5",
+    "@voxpelli/ast-grep-rules": "^0.1.0",
     "@voxpelli/eslint-config": "^23.0.0",
-    "@voxpelli/tsconfig": "^16.1.0",
+    "@voxpelli/tsconfig": "^16.2.1",
     "browser-sync": "^3.0.4",
     "c8": "^11.0.0",
-    "eslint": "^9.39.4",
+    "eslint": "^9.39.5",
     "husky": "^9.1.7",
     "installed-check": "^10.0.1",
     "knip": "^5.86.0",

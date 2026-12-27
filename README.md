@@ -79,10 +79,13 @@ See the [Bambu Lab wiki](https://wiki.bambulab.com/en/bambu-studio/export-filame
 
 ## Development
 
+Use Node.js 22.13+ on the 22.x line, or Node.js 24 and later.
+
 ```sh
-npm install
+npm ci
 npm run dev          # starts local server with live reload
-npm run check        # lint + type-check
+npm run check        # lint, ast-grep and type checks
+npm run fix          # apply available ast-grep and ESLint fixes
 npm run test:unit    # converter regression tests
 npx playwright install chromium
 npm run e2e          # import a batch and verify the downloaded INI

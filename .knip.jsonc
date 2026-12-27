@@ -8,5 +8,7 @@
   "project": [
     "**/*.js"
   ],
-  "ignoreDependencies": []
+  "ignoreDependencies": [
+    "@voxpelli/ast-grep-rules"
+  ]
 }

@@ -1,5 +1,7 @@
 import { convertProfile, generateBundle, mergeProfiles, parseProfile } from './lib/converter.js';
 
+/** @import { ConvertedProfile, FirmwareType, PrinterTarget } from './lib/converter.js' */
+
 /** @type {HTMLInputElement} */
 const fileUpload = /** @type {HTMLInputElement} */ (document.querySelector('#file-upload'));
 /** @type {NodeListOf<HTMLInputElement>} */
@@ -24,10 +26,10 @@ const dropZone = /** @type {HTMLElement} */ (document.querySelector('#drop-zone'
 const profileChipsEl = /** @type {HTMLElement} */ (document.querySelector('#profile-chips'));
 
 /**
- * @typedef {object} LoadedProfile
+ * @typedef LoadedProfile
  * @property {string} filename
  * @property {Record<string, unknown>} rawConfig
- * @property {import('./lib/converter.js').ConvertedProfile | undefined} converted
+ * @property {ConvertedProfile | undefined} converted
  */
 
 /** @type {LoadedProfile[]} */
@@ -39,16 +41,16 @@ let activeProfileIndex = 0;
 /** @type {string[]} */
 let skippedFiles = [];
 
-/** @returns {import('./lib/converter.js').PrinterTarget[]} */
+/** @returns {PrinterTarget[]} */
 function getSelectedPrinters () {
   const checked = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="printer"]:checked'));
-  return [...checked].map((el) => /** @type {import('./lib/converter.js').PrinterTarget} */ (el.value));
+  return [...checked].map((el) => /** @type {PrinterTarget} */ (el.value));
 }
 
-/** @returns {import('./lib/converter.js').FirmwareType} */
+/** @returns {FirmwareType} */
 function getSelectedFirmware () {
   const el = /** @type {HTMLInputElement} */ (document.querySelector('input[name="firmware"]:checked'));
-  return /** @type {import('./lib/converter.js').FirmwareType} */ (el.value);
+  return /** @type {FirmwareType} */ (el.value);
 }
 
 /**
@@ -64,7 +66,7 @@ async function handleFiles (files) {
     return {
       filename: file.name.replace(/\.json$/i, ''),
       rawConfig: parseProfile(text),
-      converted: /** @type {import('./lib/converter.js').ConvertedProfile | undefined} */ (undefined),
+      converted: /** @type {ConvertedProfile | undefined} */ (undefined),
     };
   }));
 
@@ -208,7 +210,7 @@ function processAll () {
   if (!printers.length) return;
 
   let anyPA = false;
-  const previewPrinter = /** @type {import('./lib/converter.js').PrinterTarget} */ (printers[0]);
+  const previewPrinter = /** @type {PrinterTarget} */ (printers[0]);
 
   // Convert for the first selected printer (for preview display)
   for (const p of profiles) {
@@ -253,7 +255,7 @@ function processAll () {
 }
 
 /**
- * @typedef {object} PreviewGroup
+ * @typedef PreviewGroup
  * @property {string} title
  * @property {Record<string, string>} fields
  */
@@ -302,7 +304,7 @@ function renderPreview () {
   }
 
   const targetPrinters = getSelectedPrinters();
-  const targetPrinter = /** @type {import('./lib/converter.js').PrinterTarget} */ (targetPrinters[0]);
+  const targetPrinter = /** @type {PrinterTarget} */ (targetPrinters[0]);
   const activeEntry = /** @type {LoadedProfile} */ (profiles[activeProfileIndex]);
   const active = activeEntry.converted;
   if (!active) return;
@@ -436,7 +438,7 @@ downloadBtn.addEventListener('click', () => {
 
   const firmware = getSelectedFirmware();
   const printers = getSelectedPrinters();
-  /** @type {import('./lib/converter.js').ConvertedProfile[]} */
+  /** @type {ConvertedProfile[]} */
   const converted = [];
   const addSuffix = printers.length > 1;
   for (const printer of printers) {
