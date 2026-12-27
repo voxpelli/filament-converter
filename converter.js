@@ -1,4 +1,4 @@
-import { convertProfile, generateBundle } from './lib/converter.js';
+import { convertProfile, generateBundle, mergeProfiles, parseProfile } from './lib/converter.js';
 
 /** @type {HTMLInputElement} */
 const fileUpload = /** @type {HTMLInputElement} */ (document.querySelector('#file-upload'));
@@ -36,8 +36,8 @@ let profiles = [];
 /** @type {number} */
 let activeProfileIndex = 0;
 
-/** @type {number} */
-let lastFailCount = 0;
+/** @type {string[]} */
+let skippedFiles = [];
 
 /** @returns {import('./lib/converter.js').PrinterTarget[]} */
 function getSelectedPrinters () {
@@ -63,38 +63,33 @@ async function handleFiles (files) {
     const text = await file.text();
     return {
       filename: file.name.replace(/\.json$/i, ''),
-      rawConfig: /** @type {Record<string, unknown>} */ (JSON.parse(text)),
+      rawConfig: parseProfile(text),
       converted: /** @type {import('./lib/converter.js').ConvertedProfile | undefined} */ (undefined),
     };
   }));
 
-  lastFailCount = 0;
-  const existingNames = new Set(profiles.map((p) => p.filename));
-
-  for (const result of results) {
+  skippedFiles = [];
+  /** @type {LoadedProfile[]} */
+  const incoming = [];
+  for (const [index, result] of results.entries()) {
     if (result.status === 'fulfilled') {
-      if (existingNames.has(result.value.filename)) {
-        // Replace existing profile with updated version
-        const idx = profiles.findIndex((p) => p.filename === result.value.filename);
-        profiles[idx] = result.value;
-      } else {
-        profiles.push(result.value);
-      }
+      incoming.push(result.value);
     } else {
-      lastFailCount++;
+      const reason = result.reason instanceof TypeError ? result.reason.message : 'unreadable file or invalid JSON';
+      const name = files[index]?.name ?? 'Unknown file';
+      skippedFiles.push(`${name} (${reason})`);
     }
   }
 
-  if (profiles.length) {
-    processAll();
+  profiles = mergeProfiles(profiles, incoming);
+  if (profiles.length) processAll();
 
+  if (incoming.length) {
     // Brief cloudberry border flash — acknowledges receipt
     dropZone.classList.add('drop-zone--received');
     setTimeout(() => { dropZone.classList.remove('drop-zone--received'); }, 600);
-  } else if (lastFailCount > 0) {
-    fileCountEl.textContent = lastFailCount === 1
-      ? 'Could not read file \u2014 is it a valid Bambu .json profile?'
-      : `${lastFailCount} files could not be read \u2014 are they valid Bambu .json profiles?`;
+  } else if (!profiles.length) {
+    fileCountEl.textContent = `Skipped ${skippedFiles.join(', ')}`;
   }
 }
 
@@ -102,6 +97,7 @@ async function handleFiles (files) {
 fileUpload.addEventListener('change', (event) => {
   const input = /** @type {HTMLInputElement} */ (event.target);
   const files = [...(input.files ?? [])];
+  input.value = '';
   handleFiles(files).catch(() => {}); // eslint-disable-line promise/prefer-await-to-then
 });
 
@@ -180,7 +176,7 @@ for (const r of firmwareRadios) {
 function clearAll () {
   profiles = [];
   activeProfileIndex = 0;
-  lastFailCount = 0;
+  skippedFiles = [];
   previewSection.classList.remove('show');
   paGroup.classList.remove('show');
   downloadBtn.setAttribute('disabled', '');
@@ -201,7 +197,7 @@ function removeProfile (index) {
   if (activeProfileIndex >= profiles.length) {
     activeProfileIndex = profiles.length - 1;
   }
-  lastFailCount = 0;
+  skippedFiles = [];
   processAll();
 }
 
@@ -233,9 +229,7 @@ function processAll () {
     ? `1 profile loaded: ${firstName}`
     : `${profiles.length} profiles loaded`;
 
-  if (lastFailCount > 0) {
-    countText += ` (${lastFailCount} file${lastFailCount > 1 ? 's' : ''} skipped \u2014 invalid JSON)`;
-  }
+  if (skippedFiles.length) countText += ` — Skipped ${skippedFiles.join(', ')}. Loaded profiles remain available.`;
   fileCountEl.textContent = countText;
   const clearLink = document.createElement('button');
   clearLink.type = 'button';

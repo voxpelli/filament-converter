@@ -16,6 +16,7 @@
 
 # Playwright
 .playwright-mcp/
+/test-results/
 
 # App specific ones
 # We commit package-lock.json for reproducible app deployments.

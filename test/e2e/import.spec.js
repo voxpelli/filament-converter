@@ -1,0 +1,51 @@
+import { Buffer } from 'node:buffer';
+import { readFile } from 'node:fs/promises';
+
+import { expect, test } from '@playwright/test';
+
+/**
+ * @param {string} name
+ * @param {unknown} data
+ */
+function profile (name, data) {
+  return { name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) };
+}
+
+test('only the last valid file per name reaches the download', async ({ page }) => {
+  await page.goto('/');
+  const input = page.locator('#file-upload');
+  const status = page.locator('#file-count');
+  const downloadButton = page.locator('#download-btn');
+
+  await input.setInputFiles(profile('empty.json', {}));
+  await expect(status).toContainText('Skipped empty.json');
+  await expect(downloadButton).toBeDisabled();
+
+  await input.setInputFiles([
+    profile('a.json', { name: 'Old', filament_type: 'PLA' }),
+    profile('bad.json', null),
+    profile('b.json', { name: 'Other', filament_type: ['ASA'] }),
+    profile('a.json', { name: 'Latest', filament_type: ['PETG'] }),
+  ]);
+  await expect(status).toContainText('2 profiles loaded');
+  await expect(status).toContainText('Skipped bad.json');
+
+  await input.setInputFiles(profile('a.json', { filament_type: 'PLA', pressure_advance: '0.2x' }));
+  await expect(status).toContainText('a.json (Invalid pressure_advance)');
+  await expect(input).toHaveValue('');
+
+  const pending = page.waitForEvent('download');
+  await downloadButton.click();
+  const download = await pending;
+  const ini = await readFile(await download.path(), 'utf8');
+  expect(ini.match(/^\[filament:.*\]$/gm)).toEqual([
+    '[filament:Latest @NORMAL]',
+    '[filament:Other @NORMAL]',
+    '[filament:Latest @HIGH]',
+    '[filament:Other @HIGH]',
+  ]);
+
+  await input.setInputFiles(profile('a.json', { name: 'Corrected', filament_type: 'PLA' }));
+  await expect(status).not.toContainText('Skipped');
+  await expect(page.locator('#profile-chips')).toContainText('Corrected');
+});

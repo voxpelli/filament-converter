@@ -18,6 +18,10 @@ Convert [Bambu Studio](https://wiki.bambulab.com/en/bambu-studio/export-filament
 - Add and remove profiles incrementally
 - Keyboard shortcut: `Cmd/Ctrl+O` to open file picker
 
+Each file needs a non-empty `filament_type` (a string or the first entry in an array). If present, `type` must be `filament`. Export a complete profile first if your file only overrides settings inherited from another profile. The converter does not resolve inheritance.
+
+Supply maximum volumetric speed and pressure advance as non-negative decimals. The preview names skipped files. When filenames repeat, the last valid file replaces the earlier one in place. You can pick the same file again after editing it.
+
 ## Target printers
 
 | Target | Suffix | Volumetric speed | Examples |
@@ -79,7 +83,9 @@ See the [Bambu Lab wiki](https://wiki.bambulab.com/en/bambu-studio/export-filame
 npm install
 npm run dev          # starts local server with live reload
 npm run check        # lint + type-check
-npm run test:unit    # 64 unit tests
+npm run test:unit    # converter regression tests
+npx playwright install chromium
+npm run e2e          # import a batch and verify the downloaded INI
 ```
 
 Zero runtime dependencies. Static site -- no build step required for the frontend.
