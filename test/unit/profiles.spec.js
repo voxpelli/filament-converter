@@ -157,14 +157,23 @@ describe('setting validation', () => {
 
   it('enforces percentage and whole-number fields while allowing decimal measurements', () => {
     for (const [key, value] of Object.entries({
-      fan_min_speed: 101, overhang_fan_speed: '1.25', full_fan_speed_layer: 1.1,
-      nozzle_temperature: '210.5', filament_density: 0, filament_flow_ratio: '0',
+      fan_min_speed: 101,
+      overhang_fan_speed: '1.25',
+      full_fan_speed_layer: 1.1,
+      nozzle_temperature: '210.5',
+      filament_density: 0,
+      filament_flow_ratio: '0',
     })) {
       assert.throws(() => parseProfile(JSON.stringify({ filament_type: 'PLA', [key]: value })), TypeError);
     }
     const raw = parseProfile(JSON.stringify({
-      filament_type: 'PLA', nozzle_temperature: ['210.0', 'unused'], fan_max_speed: 100,
-      filament_flow_ratio: '.98', filament_cost: 0, filament_z_hop: 0.25, pressure_advance: 0.0000001,
+      filament_type: 'PLA',
+      nozzle_temperature: ['210.0', 'unused'],
+      fan_max_speed: 100,
+      filament_flow_ratio: '.98',
+      filament_cost: 0,
+      filament_z_hop: 0.25,
+      pressure_advance: 0.0000001,
     }));
     const converted = convertProfile(raw, 'standard');
     assert.equal(converted.temperature, '210');
@@ -184,9 +193,15 @@ describe('setting validation', () => {
       }
     }
     const raw = parseProfile(JSON.stringify({
-      filament_type: 'PLA', enable_overhang_bridge_fan: true, overhang_fan_speed: 42,
-      slow_down_for_layer_cooling: [false], filament_soluble: [true], filament_wipe: 1,
-      filament_retract_when_changing_layer: false, enable_pressure_advance: false, pressure_advance: '0.02',
+      filament_type: 'PLA',
+      enable_overhang_bridge_fan: true,
+      overhang_fan_speed: 42,
+      slow_down_for_layer_cooling: [false],
+      filament_soluble: [true],
+      filament_wipe: 1,
+      filament_retract_when_changing_layer: false,
+      enable_pressure_advance: false,
+      pressure_advance: '0.02',
     }));
     const data = convertProfile(raw, 'standard');
     assert.equal(data.bridge_fan_speed, '42');
@@ -198,11 +213,14 @@ describe('setting validation', () => {
   });
 
   it('preserves empty slot defaults and omitted optional settings', () => {
-    for (const empty of [null, '', 'nil', [], [null]]) {
-      const raw = parseProfile(JSON.stringify({
-        filament_type: 'PLA', nozzle_temperature: empty, filament_retraction_length: empty,
-        filament_wipe: empty, slow_down_for_layer_cooling: empty,
-      }));
+    for (const empty of ['null', '""', '"nil"', '[]', '[null]']) {
+      const raw = parseProfile(`{
+        "filament_type": "PLA",
+        "nozzle_temperature": ${empty},
+        "filament_retraction_length": ${empty},
+        "filament_wipe": ${empty},
+        "slow_down_for_layer_cooling": ${empty}
+      }`);
       const data = convertProfile(raw, 'standard');
       assert.equal(data.temperature, '210');
       assert.equal(data.filament_retract_length, undefined);
