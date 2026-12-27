@@ -80,9 +80,10 @@ describe('preview state', () => {
     assert.equal(state.total, 2);
     assert.equal(state.active.converted.name, 'a');
     assert.equal(state.active.converted.filament_max_volumetric_speed, '15');
-    assert.match(state.ini, /\[filament:a @NORMAL\][\s\S]*filament_max_volumetric_speed = 15\n/u);
-    assert.match(state.ini, /\[filament:a @HIGH\][\s\S]*filament_max_volumetric_speed = 25\n/u);
-    assert.equal(state.ini.match(/SET_PRESSURE_ADVANCE ADVANCE=0\.2/gu)?.length, 2);
+    assert.equal(state.output.kind, 'ini');
+    assert.match(state.output.ini, /\[filament:a @NORMAL\][\s\S]*filament_max_volumetric_speed = 15\n/u);
+    assert.match(state.output.ini, /\[filament:a @HIGH\][\s\S]*filament_max_volumetric_speed = 25\n/u);
+    assert.equal(state.output.ini.match(/SET_PRESSURE_ADVANCE ADVANCE=0\.2/gu)?.length, 2);
     assert.deepEqual(input, imported('a'));
   });
 
@@ -115,7 +116,8 @@ describe('INI section identity', () => {
     assert.deepEqual(state.entries.map(entry => entry.converted.name), ['red', 'blue', 'red (2)']);
     assert.equal(state.active.filename, 'green');
     assert.equal(state.active.converted.name, 'red (2)');
-    assert.deepEqual(state.ini.match(/^\[filament:.*\]$/gmu), [
+    assert.equal(state.output.kind, 'ini');
+    assert.deepEqual(state.output.ini.match(/^\[filament:.*\]$/gmu), [
       '[filament:red @NORMAL]', '[filament:blue @NORMAL]', '[filament:red (2) @NORMAL]',
       '[filament:red @HIGH]', '[filament:blue @HIGH]', '[filament:red (2) @HIGH]',
     ]);

@@ -5,14 +5,14 @@
 [![Follow @voxpelli@mastodon.social](https://img.shields.io/mastodon/follow/109247025527949675?domain=https%3A%2F%2Fmastodon.social&style=social)](https://mastodon.social/@voxpelli)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/voxpelli/filament-converter)
 
-Convert [Bambu Studio](https://wiki.bambulab.com/en/bambu-studio/export-filament) `.json` filament profiles into [PrusaSlicer](https://help.prusa3d.com/article/how-to-import-and-export-custom-profiles-in-prusaslicer_382766) `.ini` format. No data leaves your browser.
+Convert [Bambu Studio](https://wiki.bambulab.com/en/bambu-studio/export-filament) `.json` filament profiles into [PrusaSlicer](https://help.prusa3d.com/article/how-to-import-and-export-custom-profiles-in-prusaslicer_382766) 2.x INI bundles or experimental 3.x YAML presets. Conversion stays in your browser.
 
 **https://voxpelli.github.io/filament-converter/**
 
 ## Features
 
 - Drag-and-drop or browse for `.json` files
-- Select multiple files for a bundled `.ini` import
+- Download a 2.x INI bundle, a 3.x YAML preset or a ZIP of individual 3.x presets
 - Export for one or both printer targets simultaneously
 - Preview converted settings before downloading
 - Add and remove profiles incrementally
@@ -37,14 +37,14 @@ The importer keeps validated source profiles separate from the preview. Changing
 | Normal flow | `@NORMAL` | Capped at 15 mm³/s | MK3S, Mini+ |
 | High flow | `@HIGH` | Native (uncapped) | MK4, Core One |
 
-When both targets are selected, each profile is exported twice with the appropriate suffix (e.g., `addnorth PLA Economy @NORMAL` and `addnorth PLA Economy @HIGH`). When only one target is selected, profiles use their plain name without a suffix.
+For 2.x, when both targets are selected, each profile is exported twice with the appropriate suffix (e.g., `addnorth PLA Economy @NORMAL` and `addnorth PLA Economy @HIGH`). When only one target is selected, profiles use their plain name without a suffix.
 
 ## What gets converted
 
 - **Temperatures** -- nozzle, bed (from textured plate, falling back to smooth), chamber
 - **Cooling** -- fan speeds, bridge fan, fan-off layers, full-fan layer, layer-time thresholds
 - **Retraction** -- length, speed, deretraction speed, z-hop, wipe, minimum travel (only when the Bambu profile sets them)
-- **Motion** -- max volumetric speed (with optional hardware cap), min print speed, pressure advance (injected as G-code)
+- **Motion** -- max volumetric speed (with optional hardware cap), min print speed, pressure advance (2.x G-code or optional 3.x calibration)
 - **Material** -- type, density, cost, flow ratio, colour, solubility
 
 ## What gets skipped
@@ -61,19 +61,30 @@ These Bambu-specific fields have no PrusaSlicer equivalent:
 ## Limitations
 
 - Retraction values from Bambu profiles may need tuning -- Bambu printers use different extruder geometry than Prusa direct-drive systems
-- Pressure advance is injected as `M900` (Marlin) or `SET_PRESSURE_ADVANCE` (Klipper) in the filament start G-code -- you may want to recalibrate PA for your specific printer
+- In 2.x, pressure advance is injected as `M900` (Marlin) or `SET_PRESSURE_ADVANCE` (Klipper) in the filament start G-code -- you may want to recalibrate PA for your specific printer
 - The `required_nozzle_HRC` field (hardened nozzle for composites) is noted in filament notes but not enforced
 
 ## Importing into PrusaSlicer
 
-### Single profile
+### PrusaSlicer 3.x (experimental)
 
-1. Open PrusaSlicer (2.7 or later)
-2. **File > Import > Import Config** (or `Ctrl+L`)
-3. Select the downloaded `.ini` file
-4. Save as a named preset in the Filament Settings tab
+Select **PrusaSlicer 3.x** and choose the flow target independently. The exporter targets the internal user preset format of [3.0.0-beta1](https://github.com/prusa3d/PrusaSlicer/releases/tag/version_3.0.0-beta1) with Prusa Research FFF 1.0.22. Other releases and vendor repositories may differ.
 
-### Multiple profiles (bundled file)
+1. Locate the active data directory (beta1 uses `PrusaSlicer3-dev`), back up your presets and close the slicer.
+2. Unzip batches. Copy the individual `filament-*.yaml` files directly into `presets/user/prusa-research-fff/PrusaResearch/` under that directory. Create missing folders. Keep existing files and avoid overwriting presets. Leave `presets/local/` untouched.
+3. Restart PrusaSlicer with a compatible printer and look for the `FC - ` prefix. If both targets were selected, choose the `NORMAL` or `HIGH` variant. Check temperatures, cooling, flow, nozzle and sheet compatibility before printing.
+
+Each preset has its own file because removing a preset deletes its backing file. Names are shortened, cleaned of reserved characters including `@` and deduplicated case-insensitively within a download. The original name is in the notes. Each conversion generates fresh IDs. The browser cannot detect existing presets on disk.
+
+| Input | Inherited preset |
+| --- | --- |
+| PLA, PETG, ABS, ASA | Generic PLA, Generic PETG, Generic ABS, Generic ASA respectively |
+| TPU | Generic FLEX |
+| PA-CF | `*PACF*` with abrasive and carbon-fibre metadata and a 0.4 mm minimum nozzle |
+
+Unsupported materials block the batch until you remove them or change format. Flow targets control the speed cap only. Inherited printer conditions still apply. Use a hardened nozzle for abrasive materials. Leave the optional pressure advance field blank to keep the parent's calibration and start G-code. For one filament and one target you can enter your own measured pressure advance. The 3.x exporter never copies Bambu pressure advance or injects start G-code.
+
+### PrusaSlicer 2.x (tested with 2.9.8)
 
 1. **File > Import > Import Config Bundle**
 2. Select the bundled `.ini` file
@@ -102,9 +113,23 @@ npm run e2e          # check both the Pages build and the dev server
 
 The development server uses esbuild's watch and serve APIs. Set `PORT` to change the port. It serves the app from memory on loopback and reloads the page when the HTML, CSS, application modules or vendor bundle change.
 
-The application modules stay native ES modules. A relative import map points `@voxpelli/typed-utils` and `@voxpelli/dom-utils` to one local `vendor.js` bundle. Add any new browser imports to `scripts/vendor.js` too. Node tests use the packages directly.
+The application modules stay native ES modules. A relative import map points `@voxpelli/typed-utils`, `@voxpelli/dom-utils` and `fflate` to one local `vendor.js` bundle. Add any new browser imports to `scripts/vendor.js` too. Node tests use the packages directly.
 
 GitHub Pages publishes `dist/`. Run `npm run build` followed by `npm run e2e-serve` to preview those files without the live-reload client.
+
+### Verify with PrusaSlicer
+
+The Windows import workflow runs Playwright against the Pages build and checks pinned, SHA-256 verified releases. It imports the 2.9.8 INI bundles through the GUI. For 3.0.0-beta1 it checks the schema, preset discovery, IDs, resolved settings, individual file removal and a cube slice through the CLI. A negative control confirms beta1 still drops a legacy retraction key even when loading succeeds.
+
+To run the native check locally, use Node 24 or 26 and an isolated test account with the beta1 launcher. The scratch directory must exist. The script creates a fresh data directory there and retains it for inspection.
+
+```sh
+npm run build
+npx playwright test --project=pages --grep '@slicer'
+node test/prusaslicer/verify.js /path/to/launcher /path/to/scratch test-results/*-pages/native.yaml test-results/*-pages/native.zip
+```
+
+Before claiming GUI support, test on macOS and Windows with two disposable presets. Restart, edit and rename one, remove it in the GUI, then restart again and confirm that the other survives. Do not print the synthetic CI fixtures.
 
 ## Built with
 

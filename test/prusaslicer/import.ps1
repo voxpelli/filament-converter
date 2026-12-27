@@ -25,8 +25,8 @@ function Get-Release([string] $Version, [string] $Digest) {
     return $launchers[0].FullName
 }
 
-function Get-Download([string] $Name) {
-    $files = @(Get-ChildItem test-results -Recurse -File -Filter "$Name.ini")
+function Get-Download([string] $Name, [string] $Extension = 'ini') {
+    $files = @(Get-ChildItem test-results -Recurse -File -Filter "$Name.$Extension")
     if ($files.Count -ne 1) { throw "Expected one browser download for $Name" }
     return $files[0].FullName
 }
@@ -243,6 +243,10 @@ try {
     $failures = @()
     try {
         $beta = Get-Release '3.0.0-beta1' 'bb47bde9d0faa53d1257d31032bea436358b912aa3813f2bff033eff44887c69'
+        $yaml = Get-Download 'native' 'yaml'
+        $zip = Get-Download 'native' 'zip'
+        node ./test/prusaslicer/verify.js $beta $root $yaml $zip
+        if ($LASTEXITCODE -ne 0) { throw 'Native preset verification failed' }
         Test-BetaFormat $beta $single 1
         Test-BetaFormat $beta $bundle 6
     } catch {

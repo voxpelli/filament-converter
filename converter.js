@@ -2,6 +2,7 @@ import { createChild } from '@voxpelli/dom-utils';
 import { guardedArrayIncludes, typedObjectKeys } from '@voxpelli/typed-utils';
 
 import { FIRMWARE_TYPES, mergeProfiles, PRINTER_TARGETS } from './lib/converter.js';
+import { zipPresets } from './lib/native.js';
 import { createImporter, createPreview } from './lib/profiles.js';
 
 /** @import { ConvertedProfile, FirmwareType, PrinterTarget } from './lib/converter.js' */
@@ -17,15 +18,24 @@ function requireElement (id) {
   return element;
 }
 
-function requireFileInput () {
-  const input = requireElement('file-upload');
-  if (!(input instanceof HTMLInputElement) || input.type !== 'file') {
-    throw new TypeError('Expected a file input');
+/**
+ * @param {string} id
+ * @param {string} type
+ * @returns {HTMLInputElement}
+ */
+function requireInput (id, type) {
+  const input = requireElement(id);
+  if (!(input instanceof HTMLInputElement) || input.type !== type) {
+    throw new TypeError(`Expected ${type} input #${id}`);
   }
   return input;
 }
 
-const fileUpload = requireFileInput();
+const fileUpload = requireInput('file-upload', 'file');
+const native = requireInput('native', 'radio');
+const advance = requireInput('advance', 'number');
+const calibration = requireElement('calibration');
+const nativeHelp = requireElement('native-help');
 const downloadBtn = requireElement('download-btn');
 if (!(downloadBtn instanceof HTMLButtonElement)) {
   throw new TypeError('Expected a download button');
@@ -73,6 +83,7 @@ function getSelectedFirmware () {
 }
 
 const importer = createImporter((incoming, skipped) => {
+  if (incoming.length) advance.value = '';
   skippedFiles = skipped;
   profiles = mergeProfiles(profiles, incoming);
   if (profiles.length) processAll();
@@ -164,6 +175,7 @@ for (const cb of printerCheckboxes) {
       cb.checked = true;
       return;
     }
+    advance.value = '';
     try { localStorage.setItem('fc:printers', getSelectedPrinters().join(',')); } catch { /* */ }
     if (profiles.length) processAll();
   });
@@ -175,6 +187,17 @@ for (const r of firmwareRadios) {
   });
 }
 
+for (const input of inputs.filter(item => item.name === 'format')) {
+  input.addEventListener('change', () => {
+    advance.value = '';
+    nativeHelp.hidden = !native.checked;
+    if (profiles.length) processAll();
+    else resetPreview();
+  });
+}
+
+advance.addEventListener('input', () => { processAll(); });
+
 function resetPreview () {
   preview = undefined;
   previewSection.classList.remove('show');
@@ -184,11 +207,13 @@ function resetPreview () {
   paGroup.classList.remove('show');
   downloadBtn.setAttribute('disabled', '');
   downloadBtn.classList.remove('btn--confirmed');
-  downloadBtn.textContent = 'Download PrusaSlicer .ini';
+  downloadBtn.textContent = native.checked ? 'Download PrusaSlicer presets' : 'Download PrusaSlicer .ini';
 }
 
 function clearAll () {
   importer.clear();
+  advance.value = '';
+  calibration.hidden = true;
   profiles = [];
   skippedFiles = [];
   resetPreview();
@@ -213,7 +238,14 @@ function processAll (selected = preview?.active.filename) {
   resetPreview();
 
   try {
-    preview = createPreview(profiles, selected, getSelectedPrinters(), getSelectedFirmware());
+    const targets = getSelectedPrinters();
+    calibration.hidden = !native.checked || profiles.length !== 1 || targets.length !== 1;
+    /** @type {{ useYaml: boolean, calibrated?: number }} */
+    const options = { useYaml: native.checked };
+    if (!calibration.hidden && (advance.value || advance.validity.badInput)) {
+      options.calibrated = advance.valueAsNumber;
+    }
+    preview = createPreview(profiles, selected, targets, getSelectedFirmware(), options);
   } catch (err) {
     fileCountEl.textContent = err instanceof Error ? err.message : 'Could not convert profiles';
     return;
@@ -223,7 +255,7 @@ function processAll (selected = preview?.active.filename) {
     return;
   }
 
-  if (preview.entries.some(entry => entry.converted._pressureAdvance)) {
+  if (!native.checked && preview.entries.some(entry => entry.converted._pressureAdvance)) {
     paGroup.classList.add('show');
   }
 
@@ -243,7 +275,7 @@ function processAll (selected = preview?.active.filename) {
 
   renderPreview(preview);
   previewSection.classList.add('show');
-  downloadBtn.removeAttribute('disabled');
+  if (preview.output.kind !== 'blocked') downloadBtn.removeAttribute('disabled');
   downloadBtn.textContent = downloadLabel(preview);
 
   // Update tab title to reflect loaded state
@@ -364,6 +396,7 @@ function renderPreview (state) {
 
     const dl = document.createElement('dl');
     for (const key of keys) {
+      if (key === '_pressureAdvance' && state.output.kind !== 'ini') continue;
       const label = group.fields[key];
       if (label === undefined) continue;
       const val = active[key];
@@ -393,10 +426,15 @@ function renderPreview (state) {
   // Dynamic notice — built via DOM API (no innerHTML with interpolated data)
   dynamicNotice.textContent = '';
 
+  if (state.output.kind === 'blocked') {
+    dynamicNotice.textContent = state.output.message;
+    return;
+  }
   if (state.both) {
     const strong = document.createElement('strong');
     strong.textContent = 'Both targets selected:';
-    dynamicNotice.append(strong, ` @NORMAL (capped at 15 mm\u00B3/s) and @HIGH (native ${String(active._rawMVS)} mm\u00B3/s) variants will be exported.`);
+    const marker = state.output.kind === 'ini' ? '@' : '';
+    dynamicNotice.append(strong, ` ${marker}NORMAL (capped at 15 mm\u00B3/s) and ${marker}HIGH (native ${String(active._rawMVS)} mm\u00B3/s) variants will be exported.`);
     dynamicNotice.classList.remove('high-flow');
   } else if (state.target === 'standard') {
     const strong = document.createElement('strong');
@@ -416,7 +454,17 @@ function renderPreview (state) {
     dynamicNotice.append(document.createElement('br'), strong, ' This filament requires a hardened nozzle (HRC \u2265 40).');
   }
 
-  if (state.entries.length > 1) {
+  if (state.output.kind === 'native') {
+    for (const { converted } of state.entries) {
+      if (converted.filament_type.toUpperCase() === 'PA-CF') {
+        dynamicNotice.append(document.createElement('br'), `${converted.name} requires a hardened nozzle of at least 0.4 mm.`);
+      }
+      if (Math.max(Number(converted.temperature), Number(converted.first_layer_temperature)) > 280 ||
+          Math.max(Number(converted.bed_temperature), Number(converted.first_layer_bed_temperature)) > 100) {
+        dynamicNotice.append(document.createElement('br'), `${converted.name} exceeds MINI+ temperature limits. Check hardware compatibility.`);
+      }
+    }
+  } else if (state.entries.length > 1) {
     const strong = document.createElement('strong');
     strong.textContent = `${state.entries.length} profiles`;
     dynamicNotice.append(document.createElement('br'), strong, ' will be bundled into a single .ini file for import.');
@@ -428,18 +476,34 @@ function renderPreview (state) {
  * @returns {string}
  */
 function downloadLabel (state) {
+  if (state.output.kind === 'blocked') return 'Check profile settings';
+  if (state.output.kind === 'native') {
+    return state.total === 1 ? 'Download PrusaSlicer .yaml' : `Download ${state.total} presets as .zip`;
+  }
   return state.total === 1
     ? 'Download PrusaSlicer .ini'
     : `Download ${state.total} profiles as bundled .ini`;
 }
 
 downloadBtn.addEventListener('click', () => {
-  if (!preview) return;
-  const blob = new Blob([preview.ini], { type: 'text/plain' });
+  if (!preview || preview.output.kind === 'blocked') return;
+  const { output } = preview;
+  let blob;
+  let filename;
+  if (output.kind === 'ini') {
+    blob = new Blob([output.ini], { type: 'text/plain' });
+    filename = output.filename;
+  } else if (output.files.length === 1 && output.files[0]) {
+    blob = new Blob([output.files[0].yaml], { type: 'application/yaml' });
+    filename = output.files[0].filename;
+  } else {
+    blob = new Blob([new Uint8Array(zipPresets(output.files))], { type: 'application/zip' });
+    filename = 'prusaslicer-presets.zip';
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = preview.downloadName;
+  a.download = filename;
 
   document.body.append(a);
   a.click();

@@ -526,8 +526,8 @@ describe('filament_notes newline sanitization', () => {
   it('escapes real newlines in Bambu notes', () => {
     const raw = { filament_notes: 'Line one\nLine two\r\nLine three' };
     const result = convertProfile(raw, 'standard');
-    assert.ok(!result.filament_notes.includes('\n'));
-    assert.ok(result.filament_notes.includes('Line one\\nLine two\\nLine three'));
+    assert.ok(result.filament_notes.includes('Line one\nLine two\nLine three'));
+    assert.ok(generateIni(result, 'marlin').includes('Line one\\nLine two\\nLine three'));
   });
 });
 
