@@ -69,3 +69,48 @@ test('serves native modules and a local vendor bundle', async ({ page, request }
   const manifest = await request.get('/package.json');
   expect(manifest.status()).toBe(404);
 });
+
+test('retired preferences keep defaults and a hardware change updates the actual download', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('fc:printers', 'retired');
+    localStorage.setItem('fc:firmware', 'retired');
+  });
+  await page.goto('/');
+  const standard = page.locator('input[value="standard"]');
+  await expect(standard).toBeChecked();
+  await expect(page.locator('input[value="coreone"]')).toBeChecked();
+  await expect(page.locator('input[value="marlin"]')).toBeChecked();
+  await page.locator('#file-upload').setInputFiles(profile('a.json', {
+    name: 'Fast', filament_type: ' ASA ', pressure_advance: '0.2', filament_max_volumetric_speed: 25,
+  }));
+  await expect(page.locator('#preview-list')).toContainText('15 (capped from 25)');
+  await standard.uncheck();
+  await page.locator('input[value="klipper"]').check();
+  await expect(page.locator('#preview-list')).not.toContainText('capped from');
+  const pending = page.waitForEvent('download');
+  await page.locator('#download-btn').click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('a_prusaslicer.ini');
+  const ini = await text(await download.createReadStream());
+  expect(ini).toContain('[filament:Fast]');
+  expect(ini).toContain('filament_max_volumetric_speed = 25');
+  expect(ini).toContain('fan_always_on = 0');
+  expect(ini).toContain('SET_PRESSURE_ADVANCE ADVANCE=0.2');
+  expect(ini).not.toContain('M900');
+});
+
+test('removing an earlier chip preserves the selected material and clearing disables download', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#file-upload').setInputFiles([
+    profile('a.json', { name: 'First', filament_type: 'PLA' }),
+    profile('b.json', { name: 'Second', filament_type: 'ASA' }),
+    profile('c.json', { name: 'Third', filament_type: 'PETG' }),
+  ]);
+  await page.locator('.profile-chip').filter({ hasText: 'Second' }).click();
+  await page.getByLabel('Remove First').click();
+  await expect(page.locator('.profile-chip--active')).toContainText('Second');
+  await expect(page.locator('#preview-list')).toContainText('ASA');
+  await page.locator('.file-count__clear').click();
+  await expect(page.locator('#download-btn')).toBeDisabled();
+  await expect(page.locator('#preview-section')).toBeHidden();
+});

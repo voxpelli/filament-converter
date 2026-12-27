@@ -1,91 +1,71 @@
 import { createChild } from '@voxpelli/dom-utils';
-import { typedObjectKeys } from '@voxpelli/typed-utils';
+import { guardedArrayIncludes, typedObjectKeys } from '@voxpelli/typed-utils';
 
-import { convertProfile, generateBundle, mergeProfiles, parseProfile } from './lib/converter.js';
+import { FIRMWARE_TYPES, mergeProfiles, PRINTER_TARGETS } from './lib/converter.js';
+import { createImporter, createPreview } from './lib/profiles.js';
 
 /** @import { ConvertedProfile, FirmwareType, PrinterTarget } from './lib/converter.js' */
+/** @import { ImportedProfile, PreviewState } from './lib/profiles.js' */
 
-/** @type {HTMLInputElement} */
-const fileUpload = /** @type {HTMLInputElement} */ (document.querySelector('#file-upload'));
-/** @type {NodeListOf<HTMLInputElement>} */
-const printerCheckboxes = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="printer"]'));
-/** @type {NodeListOf<HTMLInputElement>} */
-const firmwareRadios = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="firmware"]'));
-/** @type {HTMLElement} */
-const previewSection = /** @type {HTMLElement} */ (document.querySelector('#preview-section'));
-/** @type {HTMLElement} */
-const previewListEl = /** @type {HTMLElement} */ (document.querySelector('#preview-list'));
-/** @type {HTMLElement} */
-const dynamicNotice = /** @type {HTMLElement} */ (document.querySelector('#dynamic-notice'));
-/** @type {HTMLButtonElement} */
-const downloadBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#download-btn'));
-/** @type {HTMLElement} */
-const fileCountEl = /** @type {HTMLElement} */ (document.querySelector('#file-count'));
-/** @type {HTMLElement} */
-const paGroup = /** @type {HTMLElement} */ (document.querySelector('#pa-group'));
-/** @type {HTMLElement} */
-const dropZone = /** @type {HTMLElement} */ (document.querySelector('#drop-zone'));
-/** @type {HTMLElement} */
-const profileChipsEl = /** @type {HTMLElement} */ (document.querySelector('#profile-chips'));
+/** @param {string} id */
+function requireElement (id) {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Missing #${id}`);
+  return element;
+}
 
-/**
- * @typedef LoadedProfile
- * @property {string} filename
- * @property {Record<string, unknown>} rawConfig
- * @property {ConvertedProfile | undefined} converted
- */
+const fileUpload = requireElement('file-upload');
+const downloadBtn = requireElement('download-btn');
+if (!(fileUpload instanceof HTMLInputElement) || fileUpload.type !== 'file') {
+  throw new TypeError('Expected a file input');
+}
+if (!(downloadBtn instanceof HTMLButtonElement)) {
+  throw new TypeError('Expected a download button');
+}
 
-/** @type {LoadedProfile[]} */
+const inputs = [...document.querySelectorAll('input')];
+const printerCheckboxes = inputs.filter(input => input.name === 'printer' && input.type === 'checkbox');
+const firmwareRadios = inputs.filter(input => input.name === 'firmware' && input.type === 'radio');
+const previewSection = requireElement('preview-section');
+const previewListEl = requireElement('preview-list');
+const dynamicNotice = requireElement('dynamic-notice');
+const fileCountEl = requireElement('file-count');
+const paGroup = requireElement('pa-group');
+const dropZone = requireElement('drop-zone');
+const profileChipsEl = requireElement('profile-chips');
+
+/** @type {ImportedProfile[]} */
 let profiles = [];
-
-/** @type {number} */
-let activeProfileIndex = 0;
-
+/** @type {PreviewState | undefined} */
+let preview;
 /** @type {string[]} */
 let skippedFiles = [];
 
 /** @returns {PrinterTarget[]} */
 function getSelectedPrinters () {
-  const checked = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="printer"]:checked'));
-  return [...checked].map((el) => /** @type {PrinterTarget} */ (el.value));
+  /** @type {PrinterTarget[]} */
+  const selected = [];
+  for (const { checked, value } of printerCheckboxes) {
+    if (!checked) continue;
+    if (!guardedArrayIncludes(PRINTER_TARGETS, value)) {
+      throw new TypeError('Unsupported printer target');
+    }
+    selected.push(value);
+  }
+  return selected;
 }
 
 /** @returns {FirmwareType} */
 function getSelectedFirmware () {
-  const el = /** @type {HTMLInputElement} */ (document.querySelector('input[name="firmware"]:checked'));
-  return /** @type {FirmwareType} */ (el.value);
+  const value = firmwareRadios.find(input => input.checked)?.value;
+  if (!guardedArrayIncludes(FIRMWARE_TYPES, value)) {
+    throw new TypeError('Select a supported firmware');
+  }
+  return value;
 }
 
-/**
- * Parse file list and kick off processing.
- *
- * @param {File[]} files
- */
-async function handleFiles (files) {
-  if (!files.length) return;
-
-  const results = await Promise.allSettled(files.map(async (file) => {
-    const text = await file.text();
-    return {
-      filename: file.name.replace(/\.json$/i, ''),
-      rawConfig: parseProfile(text),
-      converted: /** @type {ConvertedProfile | undefined} */ (undefined),
-    };
-  }));
-
-  skippedFiles = [];
-  /** @type {LoadedProfile[]} */
-  const incoming = [];
-  for (const [index, result] of results.entries()) {
-    if (result.status === 'fulfilled') {
-      incoming.push(result.value);
-    } else {
-      const reason = result.reason instanceof TypeError ? result.reason.message : 'unreadable file or invalid JSON';
-      const name = files[index]?.name ?? 'Unknown file';
-      skippedFiles.push(`${name} (${reason})`);
-    }
-  }
-
+const importer = createImporter((incoming, skipped) => {
+  skippedFiles = skipped;
   profiles = mergeProfiles(profiles, incoming);
   if (profiles.length) processAll();
 
@@ -96,14 +76,21 @@ async function handleFiles (files) {
   } else if (!profiles.length) {
     fileCountEl.textContent = `Skipped ${skippedFiles.join(', ')}`;
   }
+});
+
+/** @param {File[]} files */
+async function handleFiles (files) {
+  try {
+    await importer.add(files);
+  } catch (error) {
+    fileCountEl.textContent = error instanceof Error ? error.message : 'Could not load profiles';
+  }
 }
 
-// File input change
-fileUpload.addEventListener('change', (event) => {
-  const input = /** @type {HTMLInputElement} */ (event.target);
-  const files = [...(input.files ?? [])];
-  input.value = '';
-  handleFiles(files).catch(() => {}); // eslint-disable-line promise/prefer-await-to-then
+fileUpload.addEventListener('change', () => {
+  const files = [...(fileUpload.files ?? [])];
+  fileUpload.value = '';
+  void handleFiles(files);
 });
 
 // Drag-and-drop with depth counter to avoid child-element flicker
@@ -131,7 +118,7 @@ dropZone.addEventListener('drop', (event) => {
   dragDepth = 0;
   dropZone.classList.remove('drop-zone--active');
   const files = [...(event.dataTransfer?.files ?? [])];
-  handleFiles(files).catch(() => {}); // eslint-disable-line promise/prefer-await-to-then
+  void handleFiles(files);
 });
 
 // Keyboard shortcut: Cmd/Ctrl+O opens file picker (native app feel)
@@ -148,12 +135,15 @@ try {
   const savedFirmware = localStorage.getItem('fc:firmware');
   if (savedPrinters) {
     const values = savedPrinters.split(',');
-    for (const cb of printerCheckboxes) {
-      cb.checked = values.includes(cb.value);
+    const saved = printerCheckboxes.filter(({ value }) =>
+      guardedArrayIncludes(PRINTER_TARGETS, value) && values.includes(value));
+    // Keep the HTML defaults if every saved target has been retired.
+    if (saved.length) {
+      for (const input of printerCheckboxes) input.checked = saved.includes(input);
     }
   }
-  if (savedFirmware) {
-    const match = /** @type {HTMLInputElement | null} */ (document.querySelector(`input[name="firmware"][value="${savedFirmware}"]`));
+  if (guardedArrayIncludes(FIRMWARE_TYPES, savedFirmware)) {
+    const match = firmwareRadios.find(input => input.value === savedFirmware);
     if (match) match.checked = true;
   }
 } catch { /* localStorage unavailable — use defaults */ }
@@ -162,12 +152,11 @@ try {
 for (const cb of printerCheckboxes) {
   cb.addEventListener('change', () => {
     // Enforce at least one checked
-    const selected = getSelectedPrinters();
-    if (!selected.length) {
+    if (!printerCheckboxes.some(input => input.checked)) {
       cb.checked = true;
       return;
     }
-    try { localStorage.setItem('fc:printers', selected.join(',')); } catch { /* */ }
+    try { localStorage.setItem('fc:printers', getSelectedPrinters().join(',')); } catch { /* */ }
     if (profiles.length) processAll();
   });
 }
@@ -179,57 +168,54 @@ for (const r of firmwareRadios) {
 }
 
 function clearAll () {
+  importer.clear();
+  preview = undefined;
   profiles = [];
-  activeProfileIndex = 0;
   skippedFiles = [];
   previewSection.classList.remove('show');
   paGroup.classList.remove('show');
   downloadBtn.setAttribute('disabled', '');
   downloadBtn.textContent = 'Download PrusaSlicer .ini';
   fileCountEl.textContent = '';
-  profileChipsEl.innerHTML = '';
+  profileChipsEl.replaceChildren();
   fileUpload.value = '';
   document.title = 'Filament Converter: Bambu to PrusaSlicer';
 }
 
-/** @param {number} index */
-function removeProfile (index) {
-  profiles.splice(index, 1);
+/** @param {string} filename */
+function removeProfile (filename) {
+  profiles = profiles.filter(profile => profile.filename !== filename);
   if (!profiles.length) {
     clearAll();
     return;
-  }
-  if (activeProfileIndex >= profiles.length) {
-    activeProfileIndex = profiles.length - 1;
   }
   skippedFiles = [];
   processAll();
 }
 
-function processAll () {
-  if (!profiles.length) return;
+/** @param {string} [selected] */
+function processAll (selected = preview?.active.filename) {
+  preview = undefined;
+  downloadBtn.setAttribute('disabled', '');
+  previewSection.classList.remove('show');
+  paGroup.classList.remove('show');
 
-  const printers = getSelectedPrinters();
-  if (!printers.length) return;
-
-  let anyPA = false;
-  const previewPrinter = /** @type {PrinterTarget} */ (printers[0]);
-
-  // Convert for the first selected printer (for preview display)
-  for (const p of profiles) {
-    p.converted = convertProfile(p.rawConfig, previewPrinter);
-    if (p.converted._pressureAdvance) anyPA = true;
+  try {
+    preview = createPreview(profiles, selected, getSelectedPrinters(), getSelectedFirmware());
+  } catch (error) {
+    fileCountEl.textContent = error instanceof Error ? error.message : 'Could not convert profiles';
+    return;
+  }
+  if (!preview) {
+    fileCountEl.textContent = 'Select a printer target';
+    return;
   }
 
-  if (anyPA) {
+  if (preview.entries.some(entry => entry.converted._pressureAdvance)) {
     paGroup.classList.add('show');
-  } else {
-    paGroup.classList.remove('show');
   }
 
-  const firstEntry = /** @type {LoadedProfile} */ (profiles[0]);
-  const firstConverted = firstEntry.converted;
-  const firstName = firstConverted ? firstConverted.name : firstEntry.filename;
+  const firstName = preview.active.converted.name;
   let countText = profiles.length === 1
     ? `1 profile loaded: ${firstName}`
     : `${profiles.length} profiles loaded`;
@@ -243,13 +229,10 @@ function processAll () {
   clearLink.addEventListener('click', clearAll);
   fileCountEl.append(' \u2014 ', clearLink);
 
-  renderPreview();
+  renderPreview(preview);
   previewSection.classList.add('show');
   downloadBtn.removeAttribute('disabled');
-  const totalOutput = profiles.length * printers.length;
-  downloadBtn.textContent = totalOutput === 1
-    ? 'Download PrusaSlicer .ini'
-    : `Download ${totalOutput} profiles as bundled .ini`;
+  downloadBtn.textContent = downloadLabel(preview);
 
   // Update tab title to reflect loaded state
   document.title = profiles.length === 1
@@ -263,19 +246,19 @@ function processAll () {
  * @property {Partial<Record<keyof ConvertedProfile, string>>} fields
  */
 
-function renderPreview () {
-  previewListEl.innerHTML = '';
-  profileChipsEl.innerHTML = '';
+/** @param {PreviewState} state */
+function renderPreview (state) {
+  previewListEl.replaceChildren();
+  profileChipsEl.replaceChildren();
 
-  // Profile chips for multi-file
-  if (profiles.length > 1) {
-    for (const [i, p] of profiles.entries()) {
+  if (state.entries.length > 1) {
+    for (const entry of state.entries) {
       const chip = document.createElement('button');
-      chip.className = `profile-chip${i === activeProfileIndex ? ' profile-chip--active' : ''}`;
+      chip.className = `profile-chip${entry === state.active ? ' profile-chip--active' : ''}`;
       chip.type = 'button';
 
-      const converted = p.converted;
-      const colour = converted?.filament_colour;
+      const { converted, filename } = entry;
+      const colour = converted.filament_colour;
       if (colour && /^#[\da-f]{6}$/i.test(colour)) {
         const swatch = document.createElement('span');
         swatch.className = 'color-swatch';
@@ -283,7 +266,7 @@ function renderPreview () {
         chip.append(swatch);
       }
 
-      const chipName = converted ? converted.name : p.filename;
+      const chipName = converted.name;
       chip.append(chipName);
 
       const removeBtn = document.createElement('span');
@@ -293,24 +276,21 @@ function renderPreview () {
       removeBtn.setAttribute('aria-label', `Remove ${chipName}`);
       removeBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        removeProfile(i);
+        removeProfile(filename);
       });
       chip.append(removeBtn);
 
       chip.addEventListener('click', () => {
-        activeProfileIndex = i;
-        renderPreview();
+        if (!preview || !preview.entries.includes(entry)) return;
+        preview = { ...preview, active: entry };
+        renderPreview(preview);
       });
 
       profileChipsEl.append(chip);
     }
   }
 
-  const targetPrinters = getSelectedPrinters();
-  const targetPrinter = /** @type {PrinterTarget} */ (targetPrinters[0]);
-  const activeEntry = /** @type {LoadedProfile} */ (profiles[activeProfileIndex]);
-  const active = activeEntry.converted;
-  if (!active) return;
+  const active = state.active.converted;
 
   /** @type {PreviewGroup[]} */
   const groups = [
@@ -401,12 +381,12 @@ function renderPreview () {
   // Dynamic notice — built via DOM API (no innerHTML with interpolated data)
   dynamicNotice.textContent = '';
 
-  if (targetPrinters.length === 2) {
+  if (state.both) {
     const strong = document.createElement('strong');
     strong.textContent = 'Both targets selected:';
     dynamicNotice.append(strong, ` @NORMAL (capped at 15 mm\u00B3/s) and @HIGH (native ${String(active._rawMVS)} mm\u00B3/s) variants will be exported.`);
     dynamicNotice.classList.remove('high-flow');
-  } else if (targetPrinter === 'standard') {
+  } else if (state.target === 'standard') {
     const strong = document.createElement('strong');
     strong.textContent = 'Constraint Applied:';
     dynamicNotice.append(strong, ' Volumetric speed capped at 15 mm\u00B3/s for normal-flow hardware.');
@@ -424,54 +404,38 @@ function renderPreview () {
     dynamicNotice.append(document.createElement('br'), strong, ' This filament requires a hardened nozzle (HRC \u2265 40).');
   }
 
-  if (profiles.length > 1) {
+  if (state.entries.length > 1) {
     const strong = document.createElement('strong');
-    strong.textContent = `${profiles.length} profiles`;
+    strong.textContent = `${state.entries.length} profiles`;
     dynamicNotice.append(document.createElement('br'), strong, ' will be bundled into a single .ini file for import.');
   }
 }
 
+/** @param {PreviewState} state */
+function downloadLabel (state) {
+  return state.total === 1
+    ? 'Download PrusaSlicer .ini'
+    : `Download ${state.total} profiles as bundled .ini`;
+}
+
 downloadBtn.addEventListener('click', () => {
-  if (!profiles.length) return;
-
-  const firmware = getSelectedFirmware();
-  const printers = getSelectedPrinters();
-  /** @type {ConvertedProfile[]} */
-  const converted = [];
-  const addSuffix = printers.length > 1;
-  for (const printer of printers) {
-    const suffix = printer === 'standard' ? ' @NORMAL' : ' @HIGH';
-    for (const p of profiles) {
-      const result = convertProfile(p.rawConfig, printer);
-      if (addSuffix) {
-        result.name = `${result.name}${suffix}`;
-      }
-      converted.push(result);
-    }
-  }
-  const iniContent = generateBundle(converted, firmware);
-
-  const blob = new Blob([iniContent], { type: 'text/plain' });
+  if (!preview) return;
+  const blob = new Blob([preview.ini], { type: 'text/plain' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-
-  const firstProfile = profiles[0];
-  a.download = profiles.length === 1 && firstProfile
-    ? `${firstProfile.filename}_prusaslicer.ini`
-    : 'bambu_filaments_prusaslicer.ini';
+  a.download = preview.downloadName;
 
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
 
-  // Brief confirmation feedback
-  const originalText = downloadBtn.textContent;
+  const downloaded = preview;
   downloadBtn.textContent = 'Downloaded!';
   downloadBtn.classList.add('btn--confirmed');
   setTimeout(() => {
-    downloadBtn.textContent = originalText;
+    if (preview?.entries === downloaded.entries) downloadBtn.textContent = downloadLabel(downloaded);
     downloadBtn.classList.remove('btn--confirmed');
   }, 2000);
 });

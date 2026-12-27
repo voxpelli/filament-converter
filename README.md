@@ -22,6 +22,10 @@ Each file needs a non-empty `filament_type` (a string or the first entry in an a
 
 Supply maximum volumetric speed and pressure advance as non-negative decimals. The preview names skipped files. When filenames repeat, the last valid file replaces the earlier one in place. You can pick the same file again after editing it.
 
+Files read concurrently. Imports take effect in selection order, even when a later file finishes reading first. Clearing the list discards pending imports. Removing another profile keeps the selected filename active.
+
+The importer keeps validated source profiles separate from the preview. Changing a printer or firmware rebuilds the preview and downloadable bundle together. The preview shows the first selected target. A saved preference for a retired printer falls back to the page defaults if no saved targets remain available.
+
 ## Target printers
 
 | Target | Suffix | Volumetric speed | Examples |
@@ -94,7 +98,7 @@ npm run e2e          # check both the Pages build and the dev server
 
 The development server uses esbuild's watch and serve APIs. Set `PORT` to change the port. It serves the app from memory on loopback and reloads the page when the HTML, CSS, application modules or vendor bundle change.
 
-The two application modules stay native ES modules. A relative import map points `@voxpelli/typed-utils` and `@voxpelli/dom-utils` to one local `vendor.js` bundle. Add any new browser imports to `scripts/vendor.js` too. Node tests use the packages directly.
+The application modules stay native ES modules. A relative import map points `@voxpelli/typed-utils` and `@voxpelli/dom-utils` to one local `vendor.js` bundle. Add any new browser imports to `scripts/vendor.js` too. Node tests use the packages directly.
 
 GitHub Pages publishes `dist/`. Run `npm run build` followed by `npm run e2e-serve` to preview those files without the live-reload client.
 

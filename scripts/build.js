@@ -12,7 +12,7 @@ const host = '127.0.0.1';
 // eslint-disable-next-line n/no-process-env -- PORT is the CLI override used by Playwright
 const port = Number(process.env['PORT'] ?? 3333);
 
-const pages = ['index.html', 'style.css', 'converter.js', 'lib/converter.js'];
+const pages = ['index.html', 'style.css', 'converter.js', 'lib/converter.js', 'lib/profiles.js'];
 const files = new Set(pages.map((file) => path.resolve(file)));
 const reload = "<script>new EventSource('/esbuild').addEventListener('change', () => location.reload());</script>";
 
@@ -24,7 +24,7 @@ const copyApp = {
   setup (builder) {
     builder.onLoad({ filter: /\.(?:html|css|js)$/ }, async ({ path: file }) => {
       if (!files.has(file)) return;
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- restricted to the four entry points above
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- restricted to the entry points above
       let contents = await readFile(file, 'utf8');
       if (dev && file === path.resolve('index.html')) {
         contents = contents.replace('</body>', reload + '</body>');
