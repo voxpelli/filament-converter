@@ -1,11 +1,12 @@
 import { Buffer } from 'node:buffer';
-import { readFile } from 'node:fs/promises';
+import { text } from 'node:stream/consumers';
 
 import { expect, test } from '@playwright/test';
 
 /**
  * @param {string} name
  * @param {unknown} data
+ * @returns {{ name: string, mimeType: string, buffer: Buffer }}
  */
 function profile (name, data) {
   return { name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) };
@@ -23,7 +24,7 @@ test('only the last valid file per name reaches the download', async ({ page }) 
 
   await input.setInputFiles([
     profile('a.json', { name: 'Old', filament_type: 'PLA' }),
-    profile('bad.json', null),
+    profile('bad.json', { type: 'machine', filament_type: 'PLA' }),
     profile('b.json', { name: 'Other', filament_type: ['ASA'] }),
     profile('a.json', { name: 'Latest', filament_type: ['PETG'] }),
   ]);
@@ -37,7 +38,7 @@ test('only the last valid file per name reaches the download', async ({ page }) 
   const pending = page.waitForEvent('download');
   await downloadButton.click();
   const download = await pending;
-  const ini = await readFile(await download.path(), 'utf8');
+  const ini = await text(await download.createReadStream());
   expect(ini.match(/^\[filament:.*\]$/gm)).toEqual([
     '[filament:Latest @NORMAL]',
     '[filament:Other @NORMAL]',

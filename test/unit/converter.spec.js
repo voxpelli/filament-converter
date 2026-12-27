@@ -100,10 +100,12 @@ const paAdura = {
 
 describe('profile import', () => {
   it('rejects unrelated JSON and missing materials before conversion', () => {
-    for (const value of [null, 42, true, 'PLA', [], {}, { name: 'draft' }, { type: 'machine', filament_type: 'PLA' }]) {
+    assert.throws(() => parseProfile('null'), TypeError);
+    assert.throws(() => parseProfile('{"filament_type":[null]}'), TypeError);
+    for (const value of [42, true, 'PLA', [], {}, { name: 'draft' }, { type: 'machine', filament_type: 'PLA' }]) {
       assert.throws(() => parseProfile(JSON.stringify(value)), TypeError);
     }
-    for (const material of ['', ' ', 'nil', [], [null], [false], [['PLA']]]) {
+    for (const material of ['', ' ', 'nil', [], [false], [['PLA']]]) {
       assert.throws(() => parseProfile(JSON.stringify({ filament_type: material })), TypeError);
     }
   });
@@ -136,11 +138,11 @@ describe('profile import', () => {
   });
 
   it('handles empty and null slots without exporting placeholder text', () => {
-    const raw = parseProfile(JSON.stringify({
-      filament_type: ['PLA'],
-      filament_max_volumetric_speed: [],
-      filament_retraction_length: [null],
-    }));
+    const raw = parseProfile(`{
+      "filament_type": ["PLA"],
+      "filament_max_volumetric_speed": [],
+      "filament_retraction_length": [null]
+    }`);
     const profile = convertProfile(raw, 'standard');
     assert.equal(profile.filament_max_volumetric_speed, '15');
     assert.equal(profile.filament_retract_length, undefined);
