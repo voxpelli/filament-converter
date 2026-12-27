@@ -14,11 +14,16 @@ function requireElement (id) {
   return element;
 }
 
-const fileUpload = requireElement('file-upload');
-const downloadBtn = requireElement('download-btn');
-if (!(fileUpload instanceof HTMLInputElement) || fileUpload.type !== 'file') {
-  throw new TypeError('Expected a file input');
+function requireFileInput () {
+  const input = requireElement('file-upload');
+  if (!(input instanceof HTMLInputElement) || input.type !== 'file') {
+    throw new TypeError('Expected a file input');
+  }
+  return input;
 }
+
+const fileUpload = requireFileInput();
+const downloadBtn = requireElement('download-btn');
 if (!(downloadBtn instanceof HTMLButtonElement)) {
   throw new TypeError('Expected a download button');
 }
@@ -167,17 +172,24 @@ for (const r of firmwareRadios) {
   });
 }
 
-function clearAll () {
-  importer.clear();
+function resetPreview () {
   preview = undefined;
-  profiles = [];
-  skippedFiles = [];
   previewSection.classList.remove('show');
+  profileChipsEl.replaceChildren();
+  previewListEl.replaceChildren();
+  dynamicNotice.replaceChildren();
   paGroup.classList.remove('show');
   downloadBtn.setAttribute('disabled', '');
+  downloadBtn.classList.remove('btn--confirmed');
   downloadBtn.textContent = 'Download PrusaSlicer .ini';
+}
+
+function clearAll () {
+  importer.clear();
+  profiles = [];
+  skippedFiles = [];
+  resetPreview();
   fileCountEl.textContent = '';
-  profileChipsEl.replaceChildren();
   fileUpload.value = '';
   document.title = 'Filament Converter: Bambu to PrusaSlicer';
 }
@@ -195,10 +207,7 @@ function removeProfile (filename) {
 
 /** @param {string} [selected] */
 function processAll (selected = preview?.active.filename) {
-  preview = undefined;
-  downloadBtn.setAttribute('disabled', '');
-  previewSection.classList.remove('show');
-  paGroup.classList.remove('show');
+  resetPreview();
 
   try {
     preview = createPreview(profiles, selected, getSelectedPrinters(), getSelectedFirmware());

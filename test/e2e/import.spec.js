@@ -112,5 +112,9 @@ test('removing an earlier chip preserves the selected material and clearing disa
   await expect(page.locator('#preview-list')).toContainText('ASA');
   await page.locator('.file-count__clear').click();
   await expect(page.locator('#download-btn')).toBeDisabled();
-  await expect(page.locator('#preview-section')).toBeHidden();
+  // The collapsed grid retains its border box during and after the transition.
+  await expect(page.locator('#preview-section')).toHaveCSS('opacity', '0');
+  await expect(page.locator('#preview-list')).toBeEmpty();
+  await expect(page.locator('#profile-chips')).toBeEmpty();
+  await expect(page.locator('#dynamic-notice')).toBeEmpty();
 });
