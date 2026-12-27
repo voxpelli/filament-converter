@@ -7,10 +7,13 @@ import { createImporter, createPreview } from './lib/profiles.js';
 /** @import { ConvertedProfile, FirmwareType, PrinterTarget } from './lib/converter.js' */
 /** @import { ImportedProfile, PreviewState } from './lib/profiles.js' */
 
-/** @param {string} id */
+/**
+ * @param {string} id
+ * @returns {HTMLElement}
+ */
 function requireElement (id) {
-  const element = document.getElementById(id);
-  if (!element) throw new Error(`Missing #${id}`);
+  const element = document.querySelector(`#${id}`);
+  if (!(element instanceof HTMLElement)) throw new Error(`Missing #${id}`);
   return element;
 }
 
@@ -87,15 +90,15 @@ const importer = createImporter((incoming, skipped) => {
 async function handleFiles (files) {
   try {
     await importer.add(files);
-  } catch (error) {
-    fileCountEl.textContent = error instanceof Error ? error.message : 'Could not load profiles';
+  } catch (err) {
+    fileCountEl.textContent = err instanceof Error ? err.message : 'Could not load profiles';
   }
 }
 
-fileUpload.addEventListener('change', () => {
+fileUpload.addEventListener('change', async () => {
   const files = [...(fileUpload.files ?? [])];
   fileUpload.value = '';
-  void handleFiles(files);
+  await handleFiles(files);
 });
 
 // Drag-and-drop with depth counter to avoid child-element flicker
@@ -118,12 +121,12 @@ dropZone.addEventListener('dragleave', () => {
   }
 });
 
-dropZone.addEventListener('drop', (event) => {
+dropZone.addEventListener('drop', async (event) => {
   event.preventDefault();
   dragDepth = 0;
   dropZone.classList.remove('drop-zone--active');
   const files = [...(event.dataTransfer?.files ?? [])];
-  void handleFiles(files);
+  await handleFiles(files);
 });
 
 // Keyboard shortcut: Cmd/Ctrl+O opens file picker (native app feel)
@@ -211,8 +214,8 @@ function processAll (selected = preview?.active.filename) {
 
   try {
     preview = createPreview(profiles, selected, getSelectedPrinters(), getSelectedFirmware());
-  } catch (error) {
-    fileCountEl.textContent = error instanceof Error ? error.message : 'Could not convert profiles';
+  } catch (err) {
+    fileCountEl.textContent = err instanceof Error ? err.message : 'Could not convert profiles';
     return;
   }
   if (!preview) {
@@ -420,7 +423,10 @@ function renderPreview (state) {
   }
 }
 
-/** @param {PreviewState} state */
+/**
+ * @param {PreviewState} state
+ * @returns {string}
+ */
 function downloadLabel (state) {
   return state.total === 1
     ? 'Download PrusaSlicer .ini'

@@ -12,6 +12,7 @@ export default [
         document: 'readonly',
         Blob: 'readonly',
         URL: 'readonly',
+        HTMLElement: 'readonly',
         HTMLInputElement: 'readonly',
         HTMLButtonElement: 'readonly',
         console: 'readonly',

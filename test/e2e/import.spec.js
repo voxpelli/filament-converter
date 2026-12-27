@@ -72,8 +72,8 @@ test('serves native modules and a local vendor bundle', async ({ page, request }
 
 test('retired preferences keep defaults and a hardware change updates the actual download', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('fc:printers', 'retired');
-    localStorage.setItem('fc:firmware', 'retired');
+    globalThis.localStorage.setItem('fc:printers', 'retired');
+    globalThis.localStorage.setItem('fc:firmware', 'retired');
   });
   await page.goto('/');
   const standard = page.locator('input[value="standard"]');

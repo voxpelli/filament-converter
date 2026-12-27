@@ -6,12 +6,18 @@ import { createImporter, createPreview } from '../../lib/profiles.js';
 
 /** @import { ImportedProfile } from '../../lib/profiles.js' */
 
-/** @param {string} name */
+/**
+ * @param {string} name
+ * @returns {string}
+ */
 function source (name) {
   return JSON.stringify({ name, filament_type: [' ASA '], filament_max_volumetric_speed: 25, pressure_advance: '0.2' });
 }
 
-/** @param {string} filename */
+/**
+ * @param {string} filename
+ * @returns {ImportedProfile}
+ */
 function imported (filename) {
   return { filename, rawConfig: parseProfile(source(filename)) };
 }
