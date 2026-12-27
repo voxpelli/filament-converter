@@ -52,12 +52,20 @@ test('only the last valid file per name reaches the download', async ({ page }) 
 });
 
 test('serves native modules and a local vendor bundle', async ({ page, request }, testInfo) => {
-  const vendor = page.waitForResponse('**/vendor.js');
-  const app = page.waitForResponse('**/lib/converter.js');
-  await page.goto('/');
-  expect((await vendor).ok()).toBe(true);
-  expect(await (await app).text()).toContain("from '@voxpelli/typed-utils'");
-  const reload = page.locator('script').filter({ hasText: 'new EventSource' });
-  await expect(reload).toHaveCount(testInfo.project.name === 'dev' ? 1 : 0);
-  expect((await request.get('/package.json')).status()).toBe(404);
+  const reload = testInfo.project.name === 'dev' ? page.waitForRequest('**/esbuild') : undefined;
+  const [vendor, app] = await Promise.all([
+    page.waitForResponse('**/vendor.js'),
+    page.waitForResponse('**/lib/converter.js'),
+    page.goto('/'),
+  ]);
+  expect(vendor.ok()).toBe(true);
+  expect(await app.text()).toContain("from '@voxpelli/typed-utils'");
+  if (reload) {
+    const stream = await reload;
+    expect(stream.resourceType()).toBe('eventsource');
+  } else {
+    expect(await page.content()).not.toContain('new EventSource');
+  }
+  const manifest = await request.get('/package.json');
+  expect(manifest.status()).toBe(404);
 });

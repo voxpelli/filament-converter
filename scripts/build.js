@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import path from 'node:path';
 import process from 'node:process';
 
 import { build, context } from 'esbuild';
@@ -9,10 +9,11 @@ import { build, context } from 'esbuild';
 const dev = process.argv.includes('--dev');
 const preview = process.argv.includes('--serve');
 const host = '127.0.0.1';
+// eslint-disable-next-line n/no-process-env -- PORT is the CLI override used by Playwright
 const port = Number(process.env['PORT'] ?? 3333);
 
 const pages = ['index.html', 'style.css', 'converter.js', 'lib/converter.js'];
-const files = new Set(pages.map((file) => resolve(file)));
+const files = new Set(pages.map((file) => path.resolve(file)));
 const reload = "<script>new EventSource('/esbuild').addEventListener('change', () => location.reload());</script>";
 
 // Copy the app as native modules. Making these files entry points also lets
@@ -21,13 +22,14 @@ const reload = "<script>new EventSource('/esbuild').addEventListener('change', (
 const copyApp = {
   name: 'copy-app',
   setup (builder) {
-    builder.onLoad({ filter: /\.(?:html|css|js)$/ }, async ({ path }) => {
-      if (!files.has(path)) return;
-      let contents = await readFile(path, 'utf8');
-      if (dev && path === resolve('index.html')) {
+    builder.onLoad({ filter: /\.(?:html|css|js)$/ }, async ({ path: file }) => {
+      if (!files.has(file)) return;
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- restricted to the four entry points above
+      let contents = await readFile(file, 'utf8');
+      if (dev && file === path.resolve('index.html')) {
         contents = contents.replace('</body>', reload + '</body>');
       }
-      return { contents, loader: 'copy', watchFiles: [path] };
+      return { contents, loader: 'copy', watchFiles: [file] };
     });
   },
 };
@@ -35,8 +37,8 @@ const copyApp = {
 /** @type {BuildOptions} */
 const options = {
   entryPoints: [
-    ...pages.map((file) => ({ in: file, out: file.replace(/\.[^.]+$/, '') })),
-    { in: 'scripts/vendor.js', out: 'vendor' },
+    ...pages.map((file) => ({ 'in': file, out: file.replace(/\.[^.]+$/, '') })),
+    { 'in': 'scripts/vendor.js', out: 'vendor' },
   ],
   outdir: 'dist',
   plugins: [copyApp],
