@@ -14,10 +14,22 @@ function Get-Release([string] $Version, [string] $Digest) {
         throw "Release download or SHA-256 mismatch for $Version"
     }
     Expand-Archive -LiteralPath $archive -DestinationPath $folder
-    $exe = @(Get-ChildItem $folder -Recurse -File -Filter 'prusa-slicer.exe')
-    if ($exe.Count -ne 1) { throw "Expected one PrusaSlicer executable in $folder" }
-    Write-Host "Verified PrusaSlicer $Version ($Digest)"
-    return $exe[0].DirectoryName
+    $programs = @(Get-ChildItem $folder -Recurse -File -Filter '*.exe')
+    Write-Host "Verified PrusaSlicer $Version ($Digest). Executables: $($programs.Name -join ', ')"
+    $names = if ($Version -eq '2.9.8') {
+        @('prusa-slicer.exe', 'PrusaSlicer.exe')
+    } else {
+        @('prusa-slicer-console.exe', 'slic3r-app-launcher.exe', 'PrusaSlicer-console.exe',
+          'PrusaSlicer.exe', 'prusa-slicer.exe', 'PrusaSlicer3.exe', 'prusa-slicer3.exe')
+    }
+    foreach ($name in $names) {
+        $matchesByName = @($programs | Where-Object { $_.Name -eq $name })
+        if ($matchesByName.Count -eq 1) {
+            Write-Host "Using $name"
+            return $matchesByName[0].FullName
+        }
+    }
+    throw "No unique launcher for $Version"
 }
 
 function Get-Download([string] $Name) {
@@ -130,7 +142,7 @@ function Compare-Presets([string] $File, [System.IO.FileInfo[]] $Saved) {
     }
 }
 
-function Test-ClassicImport([string] $Folder, [string] $File, [int] $Count) {
+function Test-ClassicImport([string] $Executable, [string] $File, [int] $Count) {
     $data = Join-Path $root "classic-$Count"
     # Start with a printer but no filament files. This avoids the new-user wizard.
     New-Item -ItemType Directory -Path "$data\printer" -Force | Out-Null
@@ -140,7 +152,7 @@ function Test-ClassicImport([string] $Folder, [string] $File, [int] $Count) {
         '[presets]', 'printer = CI'
     ) | Set-Content "$data\PrusaSlicer.ini" -Encoding ASCII
     @('printer_technology = FFF', 'nozzle_diameter = 0.6') | Set-Content "$data\printer\CI.ini" -Encoding ASCII
-    $app = Start-Process "$Folder\prusa-slicer.exe" -ArgumentList @('--sw-renderer', '--datadir', ('"' + $data + '"')) -PassThru
+    $app = Start-Process $Executable -ArgumentList @('--sw-renderer', '--datadir', ('"' + $data + '"')) -PassThru
     try {
         Open-Bundle $app $File
         $limit = [DateTime]::UtcNow.AddSeconds(30)
@@ -160,10 +172,9 @@ function Test-ClassicImport([string] $Folder, [string] $File, [int] $Count) {
     }
 }
 
-function Test-BetaFormat([string] $Folder, [string] $File, [int] $Count) {
+function Test-BetaFormat([string] $cli, [string] $File, [int] $Count) {
     $data = Join-Path $root "beta-$Count"
     New-Item -ItemType Directory -Path $data | Out-Null
-    $cli = Join-Path $Folder 'prusa-slicer-console.exe'
     $output = Join-Path $data 'saved.json'
     $stderr = Join-Path $data 'stderr.txt'
     $argsList = @('--datadir', ('"' + $data + '"'), '--load', ('"' + $File + '"'), '--save', ('"' + $output + '"'))
@@ -182,12 +193,19 @@ function Test-BetaFormat([string] $Folder, [string] $File, [int] $Count) {
 try {
     $single = Get-Download 'single'
     $bundle = Get-Download 'bundle'
-    $beta = Get-Release '3.0.0-beta1' 'bb47bde9d0faa53d1257d31032bea436358b912aa3813f2bff033eff44887c69'
-    Test-BetaFormat $beta $single 1
-    Test-BetaFormat $beta $bundle 6
+    $failures = @()
+    try {
+        $beta = Get-Release '3.0.0-beta1' 'bb47bde9d0faa53d1257d31032bea436358b912aa3813f2bff033eff44887c69'
+        Test-BetaFormat $beta $single 1
+        Test-BetaFormat $beta $bundle 6
+    } catch {
+        Write-Host "::error::Beta check failed: $_"
+        $failures += $_
+    }
     $classic = Get-Release '2.9.8' '225b91c988d06b0d6a41baf3bbe213dd6c0b6d4d3513f2f693d564207d080246'
     Test-ClassicImport $classic $single 1
     Test-ClassicImport $classic $bundle 6
+    if ($failures.Count) { throw $failures[0] }
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
 }
