@@ -34,7 +34,7 @@
     "husky-disable": "git config --unset core.hooksPath",
     "husky-enable": "husky",
     "test:unit": "c8 --reporter=html --reporter=cobertura --reporter=text node --test \"test/unit/**/*.spec.js\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit-report.xml",
-    "test-ci": "run-s test:unit",
+    "test-ci": "npm run test:unit && playwright install chromium --only-shell && npm run e2e",
     "test-watch": "npm run test:unit -- --watch --test-only",
     "test": "run-s check test:*"
   },
