@@ -118,3 +118,36 @@ test('removing an earlier chip preserves the selected material and clearing disa
   await expect(page.locator('#profile-chips')).toBeEmpty();
   await expect(page.locator('#dynamic-notice')).toBeEmpty();
 });
+
+test('downloads distinct INI sections and keeps the previous profile after malformed settings', async ({ page }) => {
+  await page.goto('/');
+  const input = page.locator('#file-upload');
+  const status = page.locator('#file-count');
+  await input.setInputFiles([
+    profile('red.json', { filament_type: 'PLA', nozzle_temperature: 211 }),
+    profile('blue.json', { filament_type: 'ASA', name: 'red', nozzle_temperature: 260 }),
+    profile('green.json', { filament_type: 'PETG' }),
+  ]);
+  await expect(status).toContainText('3 profiles loaded');
+  await expect(page.locator('#profile-chips')).toContainText('red (2)');
+  await input.setInputFiles([
+    profile('red.json', { filament_type: 'PLA', nozzle_temperature: ['bad'] }),
+    profile('blue.json', { filament_type: 'ASA', filament_flow_ratio: false }),
+    profile('green.json', { filament_type: 'PETG', filament_wipe: ['yes'] }),
+  ]);
+  await expect(status).toContainText('red.json (Invalid nozzle_temperature)');
+  await expect(status).toContainText('blue.json (Invalid filament_flow_ratio)');
+  await expect(status).toContainText('green.json (Invalid filament_wipe)');
+  const pending = page.waitForEvent('download');
+  await page.locator('#download-btn').click();
+  const download = await pending;
+  const ini = await text(await download.createReadStream());
+  expect(ini.match(/^\[filament:.*\]$/gmu)).toEqual([
+    '[filament:red @NORMAL]', '[filament:red (2) @NORMAL]', '[filament:green @NORMAL]',
+    '[filament:red @HIGH]', '[filament:red (2) @HIGH]', '[filament:green @HIGH]',
+  ]);
+  expect(ini.match(/^temperature = .*$/gmu)).toEqual([
+    'temperature = 211', 'temperature = 260', 'temperature = 210',
+    'temperature = 211', 'temperature = 260', 'temperature = 210',
+  ]);
+});

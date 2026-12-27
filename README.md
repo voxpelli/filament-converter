@@ -20,7 +20,11 @@ Convert [Bambu Studio](https://wiki.bambulab.com/en/bambu-studio/export-filament
 
 Each file needs a non-empty `filament_type` (a string or the first entry in an array). If present, `type` must be `filament`. Export a complete profile first if your file only overrides settings inherited from another profile. The converter does not resolve inheritance.
 
-Supply maximum volumetric speed and pressure advance as non-negative decimals. The preview names skipped files. When filenames repeat, the last valid file replaces the earlier one in place. You can pick the same file again after editing it.
+Numeric settings must be finite, non-negative numbers or decimal strings. Density and flow ratio must be positive. Temperatures, hardness and layer counts must be whole numbers. Fan percentages must be whole numbers from 0 to 100. Flags accept JSON booleans, 0 or 1, and the strings `"0"` or `"1"`. Empty slots, `null`, `""` and `"nil"` keep their defaults. For array settings only the first slot is used.
+
+Missing or blank profile names use the filename without `.json`. The preview and INI share the same names. Repeated names receive ` (2)`, ` (3)` and so on, skipping names already present. Brackets become parentheses and line breaks become spaces so names fit in one INI section header.
+
+The preview names skipped files. When filenames repeat, the last valid file replaces the earlier one in place. You can pick the same file again after editing it.
 
 Files read concurrently. Imports take effect in selection order, even when a later file finishes reading first. Clearing the list discards pending imports. Removing another profile keeps the selected filename active.
 
