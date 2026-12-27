@@ -108,7 +108,8 @@ function Open-Bundle($App, [string] $File) {
                 Write-Host 'Invoked File > Import > Import Config Bundle'
                 $nextRequest = [DateTime]::UtcNow.AddSeconds(10)
             }
-            if ($window.Current.Name -notlike 'Select configuration to load*') { continue }
+            if ($window.Current.Name -notlike 'Select configuration to load*' -and
+                $window.Current.Name -ne 'Open') { continue }
             $edits = [Windows.Automation.PropertyCondition]::new(
                 [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
             $boxes = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $edits)
@@ -168,6 +169,8 @@ function Test-ClassicImport([string] $Executable, [string] $File, [int] $Count) 
     @(
         'version = 2.9.8', 'translation_language = en_US', 'version_check = 0',
         'preset_update = 0', 'show_splash_screen = 0', 'no_defaults = 0',
+        # Same preference as dismissing the first-run system info prompt.
+        'version_system_info_sent = 2.9.8', 'show_hints = 0',
         '[presets]', 'printer = CI'
     ) | Set-Content "$data\PrusaSlicer.ini" -Encoding ASCII
     @('printer_technology = FFF', 'nozzle_diameter = 0.6') | Set-Content "$data\printer\CI.ini" -Encoding ASCII
@@ -209,8 +212,8 @@ function Test-BetaFormat([string] $cli, [string] $File, [int] $Count) {
     $log = $stderr.Result + [Environment]::NewLine + $stdout.Result
     Write-Host "3.0.0-beta1 --load exit $($app.ExitCode): $log"
     # A missing file, broken executable or a generic nonzero exit is not evidence.
-    if ($app.ExitCode -eq 0 -or (Test-Path $output) -or $log -notmatch 'Error while reading config file' -or
-        $log -notmatch 'parse_error|parse error|invalid literal|unexpected') {
+    if ($app.ExitCode -ne 1 -or (Test-Path $output) -or !$log.Contains($File) -or
+        $log -notmatch 'Error while reading config file' -or $log -notmatch 'json\.exception\.parse_error') {
         throw 'Unexpected beta format result. Recheck support before changing this expectation.'
     }
     Write-Host "::notice::PrusaSlicer 3.0.0-beta1 rejected the $Count-section INI at its JSON loader. This is a compatibility limitation."
