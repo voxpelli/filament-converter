@@ -1,7 +1,9 @@
 # Windows PowerShell, on a fresh interactive runner. Never reuse a real profile.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$root = Join-Path ([IO.Path]::GetTempPath()) ('filament-check-' + [guid]::NewGuid())
+# Packaged vendor presets have long filenames. Leave room under MAX_PATH.
+$parent = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+$root = Join-Path $parent ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $root | Out-Null
 
 function Get-Release([string] $Version, [string] $Digest) {
@@ -13,23 +15,14 @@ function Get-Release([string] $Version, [string] $Digest) {
     if ($LASTEXITCODE -ne 0 -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne $Digest) {
         throw "Release download or SHA-256 mismatch for $Version"
     }
-    Expand-Archive -LiteralPath $archive -DestinationPath $folder
-    $programs = @(Get-ChildItem $folder -Recurse -File -Filter '*.exe')
-    Write-Host "Verified PrusaSlicer $Version ($Digest). Executables: $($programs.Name -join ', ')"
-    $names = if ($Version -eq '2.9.8') {
-        @('prusa-slicer.exe', 'PrusaSlicer.exe')
-    } else {
-        @('prusa-slicer-console.exe', 'slic3r-app-launcher.exe', 'PrusaSlicer-console.exe',
-          'PrusaSlicer.exe', 'prusa-slicer.exe', 'PrusaSlicer3.exe', 'prusa-slicer3.exe')
-    }
-    foreach ($name in $names) {
-        $matchesByName = @($programs | Where-Object { $_.Name -eq $name })
-        if ($matchesByName.Count -eq 1) {
-            Write-Host "Using $name"
-            return $matchesByName[0].FullName
-        }
-    }
-    throw "No unique launcher for $Version"
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    tar.exe -xf $archive -C $folder
+    if ($LASTEXITCODE -ne 0) { throw "Cannot unpack $archive" }
+    $name = if ($Version -eq '2.9.8') { 'prusa-slicer.exe' } else { 'PrusaSlicer.exe' }
+    $launchers = @(Get-ChildItem $folder -Recurse -File -Filter $name)
+    if ($launchers.Count -ne 1) { throw "Expected one $name in $folder" }
+    Write-Host "Verified PrusaSlicer $Version ($Digest). Using $name"
+    return $launchers[0].FullName
 }
 
 function Get-Download([string] $Name) {
@@ -53,6 +46,20 @@ public static class SlicerMenu {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)]
     static extern int GetMenuString(IntPtr menu, int index, StringBuilder label, int size, uint flags);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr command, IntPtr data);
+    delegate bool Callback(IntPtr window, IntPtr param);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Callback callback, IntPtr data);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    public static IntPtr[] Windows(int processId) {
+        var result = new System.Collections.Generic.List<IntPtr>();
+        EnumWindows((window, param) => {
+            int pid;
+            GetWindowThreadProcessId(window, out pid);
+            if (pid == processId && IsWindowVisible(window)) result.Add(window);
+            return true;
+        }, IntPtr.Zero);
+        return result.ToArray();
+    }
     static int Find(IntPtr menu) {
         for (int i=0; i<GetMenuItemCount(menu); i++) {
             var label = new StringBuilder(256);
@@ -78,28 +85,40 @@ public static class SlicerMenu {
 
 function Get-SlicerWindows($App) {
     if ($App.HasExited) { throw "PrusaSlicer exited early ($($App.ExitCode))" }
-    $filter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $App.Id)
-    [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, $filter)
+    # The common file dialog can be owned by the main frame and absent
+    # from the direct children of the UI Automation desktop element.
+    foreach ($handle in [SlicerMenu]::Windows($App.Id)) {
+        try { [Windows.Automation.AutomationElement]::FromHandle($handle) }
+        catch [Windows.Automation.ElementNotAvailableException] { continue }
+    }
 }
 
 function Open-Bundle($App, [string] $File) {
-    $requested = $false
+    $nextRequest = [DateTime]::UtcNow.AddSeconds(5)
+    $lastWindows = ''
     $limit = [DateTime]::UtcNow.AddSeconds(70)
     while ([DateTime]::UtcNow -lt $limit) {
         Start-Sleep -Milliseconds 400
         $windows = @(Get-SlicerWindows $App)
+        $titles = ($windows | ForEach-Object { $_.Current.Name }) -join ', '
+        if ($titles -ne $lastWindows) { Write-Host "Slicer windows: $titles"; $lastWindows = $titles }
         foreach ($window in $windows) {
-            if (!$requested -and $window.Current.IsEnabled -and
+            if ([DateTime]::UtcNow -gt $nextRequest -and $window.Current.IsEnabled -and
                 [SlicerMenu]::OpenBundle([IntPtr] $window.Current.NativeWindowHandle)) {
                 Write-Host 'Invoked File > Import > Import Config Bundle'
-                $requested = $true
+                $nextRequest = [DateTime]::UtcNow.AddSeconds(10)
             }
-            if (!$requested -or $window.Current.Name -notlike 'Select configuration to load*') { continue }
+            if ($window.Current.Name -notlike 'Select configuration to load*') { continue }
             $edits = [Windows.Automation.PropertyCondition]::new(
                 [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
             $boxes = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $edits)
             $box = $boxes | Where-Object { $_.Current.Name -like 'File name*' } | Select-Object -First 1
-            if (!$box) { continue }
+            if (!$box) { $box = $boxes | Where-Object { $_.Current.AutomationId -eq '1148' } | Select-Object -First 1 }
+            if (!$box) {
+                Write-Host "Waiting for input. Edits: $(($boxes | ForEach-Object { $_.Current.Name }) -join ', ')"
+                continue
+            }
+            Write-Host "Opening $File"
             $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($File)
             $ok = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, '1')
             $button = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $ok)
@@ -176,11 +195,18 @@ function Test-BetaFormat([string] $cli, [string] $File, [int] $Count) {
     $data = Join-Path $root "beta-$Count"
     New-Item -ItemType Directory -Path $data | Out-Null
     $output = Join-Path $data 'saved.json'
-    $stderr = Join-Path $data 'stderr.txt'
-    $argsList = @('--datadir', ('"' + $data + '"'), '--load', ('"' + $File + '"'), '--save', ('"' + $output + '"'))
-    $app = Start-Process $cli -ArgumentList $argsList -PassThru -RedirectStandardError $stderr -RedirectStandardOutput "$data\stdout.txt"
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = $cli
+    $info.WorkingDirectory = Split-Path -Parent $cli
+    $info.Arguments = '--datadir "{0}" --load "{1}" --save "{2}"' -f $data, $File, $output
+    $info.UseShellExecute = $false
+    $info.RedirectStandardError = $true
+    $info.RedirectStandardOutput = $true
+    $app = [Diagnostics.Process]::Start($info)
+    $stderr = $app.StandardError.ReadToEndAsync()
+    $stdout = $app.StandardOutput.ReadToEndAsync()
     if (!$app.WaitForExit(60000)) { $app.Kill(); throw 'Beta CLI timed out' }
-    $log = (Get-Content $stderr, "$data\stdout.txt" -Raw) -join [Environment]::NewLine
+    $log = $stderr.Result + [Environment]::NewLine + $stdout.Result
     Write-Host "3.0.0-beta1 --load exit $($app.ExitCode): $log"
     # A missing file, broken executable or a generic nonzero exit is not evidence.
     if ($app.ExitCode -eq 0 -or (Test-Path $output) -or $log -notmatch 'Error while reading config file' -or
