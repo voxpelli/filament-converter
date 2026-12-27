@@ -70,7 +70,7 @@ test('serves native modules and a local vendor bundle', async ({ page, request }
   expect(manifest.status()).toBe(404);
 });
 
-test('retired preferences keep defaults and a hardware change updates the actual download', async ({ page }) => {
+test('retired preferences keep defaults and a hardware change updates the actual download', { tag: '@slicer' }, async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     globalThis.localStorage.setItem('fc:printers', 'retired');
     globalThis.localStorage.setItem('fc:firmware', 'retired');
@@ -90,6 +90,7 @@ test('retired preferences keep defaults and a hardware change updates the actual
   const pending = page.waitForEvent('download');
   await page.locator('#download-btn').click();
   const download = await pending;
+  await download.saveAs(testInfo.outputPath('single.ini'));
   expect(download.suggestedFilename()).toBe('a_prusaslicer.ini');
   const ini = await text(await download.createReadStream());
   expect(ini).toContain('[filament:Fast]');
@@ -119,13 +120,24 @@ test('removing an earlier chip preserves the selected material and clearing disa
   await expect(page.locator('#dynamic-notice')).toBeEmpty();
 });
 
-test('downloads distinct INI sections and keeps the previous profile after malformed settings', async ({ page }) => {
+test('downloads distinct INI sections and keeps the previous profile after malformed settings', { tag: '@slicer' }, async ({ page }, testInfo) => {
   await page.goto('/');
   const input = page.locator('#file-upload');
   const status = page.locator('#file-count');
   await input.setInputFiles([
-    profile('red.json', { filament_type: 'PLA', nozzle_temperature: 211 }),
-    profile('blue.json', { filament_type: 'ASA', name: 'red', nozzle_temperature: 260 }),
+    profile('red.json', {
+      filament_type: 'PLA',
+      nozzle_temperature: 211,
+      filament_max_volumetric_speed: 25,
+      pressure_advance: '0.03',
+      filament_flow_ratio: '0.96',
+      filament_retraction_length: '0.8',
+      filament_z_hop: '0.4',
+      filament_wipe: true,
+      filament_vendor: 'Example',
+      default_filament_colour: '#CC0022',
+    }),
+    profile('blue.json', { filament_type: 'ASA', name: 'red', nozzle_temperature: 260, chamber_temperatures: 45 }),
     profile('green.json', { filament_type: 'PETG' }),
   ]);
   await expect(status).toContainText('3 profiles loaded');
@@ -141,6 +153,7 @@ test('downloads distinct INI sections and keeps the previous profile after malfo
   const pending = page.waitForEvent('download');
   await page.locator('#download-btn').click();
   const download = await pending;
+  await download.saveAs(testInfo.outputPath('bundle.ini'));
   const ini = await text(await download.createReadStream());
   expect(ini.match(/^\[filament:.*\]$/gmu)).toEqual([
     '[filament:red @NORMAL]', '[filament:red (2) @NORMAL]', '[filament:green @NORMAL]',

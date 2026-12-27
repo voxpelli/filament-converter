@@ -1,0 +1,38 @@
+name: PrusaSlicer import
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/prusaslicer.yml'
+      - 'test/prusaslicer/**'
+      - 'test/e2e/**'
+      - 'lib/**'
+      - 'scripts/**'
+      - 'converter.js'
+      - 'index.html'
+      - 'package*.json'
+      - 'playwright.config.js'
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npx playwright install chromium --only-shell
+      - name: Save actual browser downloads from the Pages build
+        run: npx playwright test --project=pages --grep '@slicer'
+      - name: Check both official releases with isolated user data
+        shell: powershell
+        run: ./test/prusaslicer/import.ps1
