@@ -60,6 +60,34 @@ public static class SlicerMenu {
         }, IntPtr.Zero);
         return result.ToArray();
     }
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Callback callback, IntPtr param);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr child);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr child);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern int GetClassName(IntPtr child, StringBuilder name, int max);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr SendMessage(IntPtr control, uint message, IntPtr unused, string value);
+    public static bool SelectFile(IntPtr dialog, string file) {
+        // Windows file dialogs use edt1 (0x480) or the editable cmb13 (0x47c).
+        IntPtr edit = IntPtr.Zero;
+        EnumChildWindows(dialog, (child, data) => {
+            var name = new StringBuilder(128);
+            GetClassName(child, name, name.Capacity);
+            if (name.ToString() != "Edit" || !IsWindowVisible(child)) return true;
+            for (var c = child; c != IntPtr.Zero && c != dialog; c = GetParent(c)) {
+                int id = GetDlgCtrlID(c);
+                if (id == 0x480 || id == 0x47c) {
+                    edit = child;
+                    return false;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        if (edit == IntPtr.Zero) return false;
+        // WM_SETTEXT, then the dialog's Open command (IDOK).
+        if (SendMessage(edit, 0x000c, IntPtr.Zero, file) == IntPtr.Zero) return false;
+        return PostMessage(dialog, 0x0111, new IntPtr(1), IntPtr.Zero);
+    }
     static int Find(IntPtr menu) {
         for (int i=0; i<GetMenuItemCount(menu); i++) {
             var label = new StringBuilder(256);
@@ -96,7 +124,7 @@ function Get-SlicerWindows($App) {
 function Open-Bundle($App, [string] $File) {
     $nextRequest = [DateTime]::UtcNow.AddSeconds(5)
     $lastWindows = ''
-    $limit = [DateTime]::UtcNow.AddSeconds(70)
+    $limit = [DateTime]::UtcNow.AddSeconds(45)
     while ([DateTime]::UtcNow -lt $limit) {
         Start-Sleep -Milliseconds 400
         $windows = @(Get-SlicerWindows $App)
@@ -110,20 +138,10 @@ function Open-Bundle($App, [string] $File) {
             }
             if ($window.Current.Name -notlike 'Select configuration to load*' -and
                 $window.Current.Name -ne 'Open') { continue }
-            $edits = [Windows.Automation.PropertyCondition]::new(
-                [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
-            $boxes = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $edits)
-            $box = $boxes | Where-Object { $_.Current.Name -like 'File name*' } | Select-Object -First 1
-            if (!$box) { $box = $boxes | Where-Object { $_.Current.AutomationId -eq '1148' } | Select-Object -First 1 }
-            if (!$box) {
-                Write-Host "Waiting for input. Edits: $(($boxes | ForEach-Object { $_.Current.Name }) -join ', ')"
+            if (-not [SlicerMenu]::SelectFile([IntPtr] $window.Current.NativeWindowHandle, $File)) {
                 continue
             }
-            Write-Host "Opening $File"
-            $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($File)
-            $ok = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, '1')
-            $button = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $ok)
-            $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Write-Host "Submitted $File"
             return
         }
     }
