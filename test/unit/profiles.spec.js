@@ -124,6 +124,28 @@ describe('INI section identity', () => {
     assert.equal(profiles[2]?.rawConfig.name, 'red');
   });
 
+  it('reserves names case-insensitively for both preview and direct INI exports', () => {
+    const profiles = [
+      { filename: 'PLA', rawConfig: { filament_type: 'PLA' } },
+      { filename: 'other', rawConfig: { name: 'pla' } },
+      { filename: 'reserved', rawConfig: { name: 'Pla (2)' } },
+    ];
+    const state = createPreview(profiles, 'other', ['standard'], 'marlin');
+    assert(state?.output.kind === 'ini');
+    assert.equal(state.active.converted.name, 'pla (3)');
+    const ini = generateBundle(['PLA', 'pla', 'Pla (2)'].map(name => convertProfile({ name }, 'standard')), 'marlin');
+    assert.equal(state.output.ini, ini);
+    assert.deepEqual(ini.match(/^\[filament:.*\]$/gmu), [
+      '[filament:PLA]', '[filament:pla (3)]', '[filament:Pla (2)]',
+    ]);
+  });
+
+  it('keeps canonical Unicode spellings distinct on disk', () => {
+    const profiles = ['Blå', 'BLA\u030A'].map(name => convertProfile({ name }, 'standard'));
+    assert.deepEqual(generateBundle(profiles, 'marlin').match(/^\[filament:.*\]$/gmu),
+      ['[filament:Blå]', '[filament:BLA\u030A (2)]']);
+  });
+
   it('reserves numbered originals and de-duplicates normalized section names without mutating profiles', () => {
     const names = ['PLA', 'PLA', 'PLA (2)', 'PLA', 'PLA [red]', 'PLA (red)', 'Line\nbreak'];
     const profiles = names.map(name => convertProfile({ name }, 'standard'));

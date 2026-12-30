@@ -37,6 +37,8 @@ The importer keeps validated source profiles separate from the preview. Changing
 | Normal flow | `@NORMAL` | Capped at 15 mm³/s | MK3S, Mini+ |
 | High flow | `@HIGH` | Native (uncapped) | MK4, Core One |
 
+A source speed of zero disables the filament limit. Normal flow applies the 15 mm³/s cap in that case. High flow preserves zero. Both formats reserve preset names case-insensitively so a batch can be saved on Windows and macOS.
+
 For 2.x, when both targets are selected, each profile is exported twice with the appropriate suffix (e.g., `addnorth PLA Economy @NORMAL` and `addnorth PLA Economy @HIGH`). When only one target is selected, profiles use their plain name without a suffix.
 
 ## What gets converted

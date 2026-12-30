@@ -387,6 +387,7 @@ function renderPreview (state) {
     },
   ];
 
+  const nativeLimit = active._rawMVS === 0 ? 'no filament limit' : `native ${active._rawMVS} mm³/s`;
   for (const group of groups) {
     const keys = typedObjectKeys(group.fields);
     const hasValues = keys.some((k) => active[k] !== undefined && active[k] !== '');
@@ -403,8 +404,9 @@ function renderPreview (state) {
       if (val === undefined || val === '') continue;
 
       let displayValue = String(val);
-      if (key === 'filament_max_volumetric_speed' && active._wasCapped) {
-        displayValue = `${val} (capped from ${active._rawMVS})`;
+      if (key === 'filament_max_volumetric_speed') {
+        if (active._wasCapped) displayValue = `${val} (capped from ${active._rawMVS || 'unlimited'})`;
+        else if (active._rawMVS === 0) displayValue = 'No filament limit';
       }
 
       createChild(dl, 'dt', undefined, label);
@@ -434,7 +436,7 @@ function renderPreview (state) {
     const strong = document.createElement('strong');
     strong.textContent = 'Both targets selected:';
     const marker = state.output.kind === 'ini' ? '@' : '';
-    dynamicNotice.append(strong, ` ${marker}NORMAL (capped at 15 mm\u00B3/s) and ${marker}HIGH (native ${String(active._rawMVS)} mm\u00B3/s) variants will be exported.`);
+    dynamicNotice.append(strong, ` ${marker}NORMAL (capped at 15 mm\u00B3/s) and ${marker}HIGH (${nativeLimit}) variants will be exported.`);
     dynamicNotice.classList.remove('high-flow');
   } else if (state.target === 'standard') {
     const strong = document.createElement('strong');
@@ -444,7 +446,7 @@ function renderPreview (state) {
   } else {
     const strong = document.createElement('strong');
     strong.textContent = 'High Flow:';
-    dynamicNotice.append(strong, ` Using native volumetric speed (${String(active._rawMVS)} mm\u00B3/s).`);
+    dynamicNotice.append(strong, ` Using ${nativeLimit}.`);
     dynamicNotice.classList.add('high-flow');
   }
 

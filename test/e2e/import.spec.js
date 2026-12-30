@@ -100,6 +100,17 @@ test('retired preferences keep defaults and a hardware change updates the actual
   expect(ini).not.toContain('M900');
 });
 
+test('an unlimited source gets a cap only on normal flow', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#file-upload').setInputFiles(profile('slow.json', {
+    filament_type: 'PLA', filament_max_volumetric_speed: 0,
+  }));
+  await expect(page.locator('#dynamic-notice')).toContainText('HIGH (no filament limit)');
+  await page.locator('input[value="standard"]').uncheck();
+  await expect(page.locator('#preview-list')).toContainText('No filament limit');
+  await expect(page.locator('#dynamic-notice')).toContainText('Using no filament limit');
+});
+
 test('removing an earlier chip preserves the selected material and clearing disables download', async ({ page }) => {
   await page.goto('/');
   await page.locator('#file-upload').setInputFiles([
@@ -137,11 +148,11 @@ test('downloads distinct INI sections and keeps the previous profile after malfo
       filament_vendor: 'Example',
       default_filament_colour: '#CC0022',
     }),
-    profile('blue.json', { filament_type: 'ASA', name: 'red', nozzle_temperature: 260, chamber_temperatures: 45 }),
-    profile('green.json', { filament_type: 'PETG' }),
+    profile('blue.json', { filament_type: 'ASA', name: 'RED', nozzle_temperature: 260, chamber_temperatures: 45 }),
+    profile('green.json', { filament_type: 'PETG', filament_max_volumetric_speed: 0 }),
   ]);
   await expect(status).toContainText('3 profiles loaded');
-  await expect(page.locator('#profile-chips')).toContainText('red (2)');
+  await expect(page.locator('#profile-chips')).toContainText('RED (2)');
   await input.setInputFiles([
     profile('red.json', { filament_type: 'PLA', nozzle_temperature: ['bad'] }),
     profile('blue.json', { filament_type: 'ASA', filament_flow_ratio: false }),
@@ -156,9 +167,11 @@ test('downloads distinct INI sections and keeps the previous profile after malfo
   await download.saveAs(testInfo.outputPath('bundle.ini'));
   const ini = await text(await download.createReadStream());
   expect(ini.match(/^\[filament:.*\]$/gmu)).toEqual([
-    '[filament:red @NORMAL]', '[filament:red (2) @NORMAL]', '[filament:green @NORMAL]',
-    '[filament:red @HIGH]', '[filament:red (2) @HIGH]', '[filament:green @HIGH]',
+    '[filament:red @NORMAL]', '[filament:RED (2) @NORMAL]', '[filament:green @NORMAL]',
+    '[filament:red @HIGH]', '[filament:RED (2) @HIGH]', '[filament:green @HIGH]',
   ]);
+  expect(ini.match(/^filament_max_volumetric_speed = .*$/gmu)).toEqual(
+    [15, 15, 15, 25, 15, 0].map(value => `filament_max_volumetric_speed = ${value}`));
   expect(ini.match(/^temperature = .*$/gmu)).toEqual([
     'temperature = 211', 'temperature = 260', 'temperature = 210',
     'temperature = 211', 'temperature = 260', 'temperature = 210',
