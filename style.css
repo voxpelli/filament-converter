@@ -581,3 +581,18 @@ kbd {
     details[open] { display: block; }
     details[open] summary { display: none; }
 }
+
+#native-help, #calibration {
+    font: 0.9rem/1.5 var(--font-ui);
+    margin-block: 0.5rem 1rem;
+}
+
+#advance {
+    width: 7rem;
+    padding: 0.35rem;
+    font: inherit;
+}
+
+.doc-content code, #file-count, #dynamic-notice {
+    overflow-wrap: anywhere;
+}

@@ -11,7 +11,7 @@
 
     <main>
         <h1>Filament Transcriber</h1>
-        <p>Convert <a href="https://wiki.bambulab.com/en/bambu-studio/export-filament">Bambu Studio</a> <code>.json</code> filament profiles into <a href="https://help.prusa3d.com/article/how-to-import-and-export-custom-profiles-in-prusaslicer_382766">PrusaSlicer</a> <code>.ini</code> format. Select multiple files for a bundled import. No data leaves your browser.</p>
+        <p>Convert <a href="https://wiki.bambulab.com/en/bambu-studio/export-filament">Bambu Studio</a> <code>.json</code> filament profiles into <a href="https://help.prusa3d.com/article/how-to-import-and-export-custom-profiles-in-prusaslicer_382766">PrusaSlicer</a> 2.x INI bundles or experimental 3.x YAML presets. No data leaves your browser.</p>
 
         <details>
             <summary>How the conversion works</summary>
@@ -21,7 +21,7 @@
                     <li><strong>Temperatures</strong> &mdash; nozzle, bed (from textured plate, falling back to smooth), chamber</li>
                     <li><strong>Cooling</strong> &mdash; fan speeds, bridge fan, fan-off layers, full-fan layer, layer-time thresholds</li>
                     <li><strong>Retraction</strong> &mdash; length, speed, deretraction speed, z-hop, wipe, minimum travel (only when the Bambu profile sets them)</li>
-                    <li><strong>Motion</strong> &mdash; max volumetric speed (with optional hardware cap), min print speed, pressure advance (injected as G-code)</li>
+                    <li><strong>Motion</strong> &mdash; max volumetric speed (with optional hardware cap), min print speed, pressure advance (2.x G-code or optional 3.x calibration)</li>
                     <li><strong>Material</strong> &mdash; type, density, cost, flow ratio, colour, solubility</li>
                 </ul>
 
@@ -38,13 +38,32 @@
                 <h3>Limitations</h3>
                 <ul>
                     <li>Retraction values from Bambu profiles may need tuning &mdash; Bambu printers use different extruder geometry than Prusa direct-drive systems</li>
-                    <li>Pressure advance is injected as <code>M900</code> (Marlin) or <code>SET_PRESSURE_ADVANCE</code> (Klipper) in the filament start G-code. You may want to recalibrate PA for your specific printer</li>
+                    <li>In 2.x, pressure advance is injected as <code>M900</code> (Marlin) or <code>SET_PRESSURE_ADVANCE</code> (Klipper) in the filament start G-code. You may want to recalibrate PA for your specific printer</li>
                     <li>The <code>required_nozzle_HRC</code> field (hardened nozzle for composites) is noted in filament notes but not enforced</li>
                 </ul>
             </div>
         </details>
 
         <section class="panel">
+            <div class="input-group">
+                <label>Output format</label>
+                <div class="radio-group">
+                    <label class="radio-label">
+                        <input type="radio" name="format" value="ini" checked>
+                        PrusaSlicer 2.x · INI bundle
+                    </label>
+                    <label class="radio-label">
+                        <input type="radio" name="format" value="native" id="native">
+                        PrusaSlicer 3.x · YAML or ZIP (experimental)
+                    </label>
+                </div>
+                <div id="native-help" hidden>
+                    Prusa Research FFF · 3.0.0-beta1. Supports PLA, PETG, ABS, ASA, TPU and PA-CF.
+                    Install manually using the instructions below. Check printer limits and nozzle compatibility before slicing.
+                    Start G-code and pressure advance come from the parent preset.
+                </div>
+            </div>
+
             <div class="input-group">
                 <label>Target Printers</label>
                 <div class="radio-group">
@@ -98,29 +117,33 @@
             </div>
         </section>
 
+        <div id="calibration" hidden>
+            <label for="advance">Calibrated pressure advance (optional)</label>
+            <input id="advance" type="number" step="any" min="0" placeholder="Inherit" autocomplete="off" aria-describedby="advance-hint">
+            <div id="advance-hint">Only enter a value measured for this filament and printer. Leave blank to inherit.</div>
+        </div>
+
         <button id="download-btn" disabled>Download PrusaSlicer .ini</button>
 
         <details>
             <summary>How to import into PrusaSlicer</summary>
             <div class="doc-content">
-                <h3>Single profile</h3>
+                <h3>3.0.0-beta1 · experimental user presets</h3>
                 <ol>
-                    <li>Open PrusaSlicer (2.7 or later)</li>
-                    <li>Go to <strong>File &rarr; Import &rarr; Import Config</strong> (or press <kbd>Ctrl+L</kbd>)</li>
-                    <li>Select the downloaded <code>.ini</code> file</li>
-                    <li>The settings load into your current session. To keep them, open the <strong>Filament Settings</strong> tab and click the save icon to store as a named preset</li>
+                    <li>Locate the active PrusaSlicer data directory (beta1 uses <code>PrusaSlicer3-dev</code>) and close the app.</li>
+                    <li>Unzip batches. Copy each YAML file directly into <code>presets/user/prusa-research-fff/PrusaResearch/</code> inside that directory. Create missing folders. Keep existing files and avoid overwriting presets.</li>
+                    <li>Reopen PrusaSlicer with a compatible Prusa Research FFF printer and look for the <code>FC - </code> prefix. Check temperatures, flow and inherited settings before use.</li>
                 </ol>
 
-                <h3>Multiple profiles (bundled file)</h3>
+                <h3>2.x · one or more profiles</h3>
                 <ol>
-                    <li>Open PrusaSlicer</li>
                     <li>Go to <strong>File &rarr; Import &rarr; Import Config Bundle</strong></li>
                     <li>Select the bundled <code>.ini</code> file</li>
                     <li>PrusaSlicer creates a named preset for each <code>[filament:Name]</code> section automatically</li>
                     <li>They appear in the <strong>Filament</strong> dropdown in the right sidebar</li>
                 </ol>
 
-                <h3>Where profiles are stored</h3>
+                <h3>Where 2.x profiles are stored</h3>
                 <ul>
                     <li><strong>macOS:</strong> <code>~/Library/Application Support/PrusaSlicer/filament/</code></li>
                     <li><strong>Linux:</strong> <code>~/.config/PrusaSlicer/filament/</code></li>
@@ -145,6 +168,7 @@
     <script type="importmap">
         {
             "imports": {
+                "fflate": "./vendor.js",
                 "@voxpelli/dom-utils": "./vendor.js",
                 "@voxpelli/typed-utils": "./vendor.js"
             }

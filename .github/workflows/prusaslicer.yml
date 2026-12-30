@@ -33,6 +33,6 @@ jobs:
       - run: npx playwright install chromium --only-shell
       - name: Save actual browser downloads from the Pages build
         run: npx playwright test --project=pages --grep '@slicer'
-      - name: Check both official releases with isolated user data
+      - name: Verify 3.0.0-beta1 YAML, ZIP and slicing plus 2.9.8 INI import
         shell: powershell
         run: ./test/prusaslicer/import.ps1

@@ -4,6 +4,7 @@
     "converter.js",
     "lib/converter.js",
     "test/**/*.spec.js",
+    "test/prusaslicer/verify.js",
     "scripts/vendor.js"
   ],
   "project": [

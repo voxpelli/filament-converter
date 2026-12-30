@@ -12,7 +12,7 @@ const host = '127.0.0.1';
 // eslint-disable-next-line n/no-process-env -- PORT is the CLI override used by Playwright
 const port = Number(process.env['PORT'] ?? 3333);
 
-const pages = ['index.html', 'style.css', 'converter.js', 'lib/converter.js', 'lib/profiles.js'];
+const pages = ['index.html', 'style.css', 'converter.js', 'lib/converter.js', 'lib/profiles.js', 'lib/native.js'];
 const files = new Set(pages.map((file) => path.resolve(file)));
 const reload = "<script>new EventSource('/esbuild').addEventListener('change', () => location.reload());</script>";
 
