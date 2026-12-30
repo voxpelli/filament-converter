@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {
   extractValue,
   extractNullable,
+  mergeProfiles,
+  parseProfile,
   convertProfile,
   generateIni,
   generateBundle,
@@ -95,6 +97,65 @@ const paAdura = {
 };
 
 // -- Tests --
+
+describe('profile import', () => {
+  it('rejects unrelated JSON and missing materials before conversion', () => {
+    assert.throws(() => parseProfile('null'), TypeError);
+    assert.throws(() => parseProfile('{"filament_type":[null]}'), TypeError);
+    for (const value of [42, true, 'PLA', [], {}, { name: 'draft' }, { type: 'machine', filament_type: 'PLA' }]) {
+      assert.throws(() => parseProfile(JSON.stringify(value)), TypeError);
+    }
+    for (const material of ['', ' ', 'nil', [], [false], [['PLA']]]) {
+      assert.throws(() => parseProfile(JSON.stringify({ filament_type: material })), TypeError);
+    }
+  });
+
+  it('accepts scalar and array materials, including profiles without type metadata', () => {
+    const raw = parseProfile(JSON.stringify({ type: 'filament', filament_type: 'ASA' }));
+    assert.equal(convertProfile(raw, 'standard').filament_type, 'ASA');
+    const pla = parseProfile(JSON.stringify(plaEconomy));
+    assert.equal(convertProfile(pla, 'standard')._pressureAdvance, '0.02');
+  });
+
+  it('rejects malformed motion settings instead of accepting a numeric prefix', () => {
+    for (const key of ['filament_max_volumetric_speed', 'pressure_advance']) {
+      for (const value of ['12mm', '0.02 extra', '-1', 'Infinity', '1e500', false, {}]) {
+        const text = JSON.stringify({ filament_type: 'PLA', [key]: [value] });
+        assert.throws(() => parseProfile(text), TypeError);
+      }
+    }
+  });
+
+  it('keeps decimal values and treats zero pressure advance as disabled', () => {
+    const raw = parseProfile(JSON.stringify({
+      filament_type: 'PETG',
+      filament_max_volumetric_speed: [11.5],
+      pressure_advance: 0,
+    }));
+    const profile = convertProfile(raw, 'standard');
+    assert.equal(profile.filament_max_volumetric_speed, '11.5');
+    assert.equal(profile._pressureAdvance, undefined);
+  });
+
+  it('handles empty and null slots without exporting placeholder text', () => {
+    const raw = parseProfile(`{
+      "filament_type": ["PLA"],
+      "filament_max_volumetric_speed": [],
+      "filament_retraction_length": [null]
+    }`);
+    const profile = convertProfile(raw, 'standard');
+    assert.equal(profile.filament_max_volumetric_speed, '15');
+    assert.equal(profile.filament_retract_length, undefined);
+  });
+
+  it('replaces duplicates within and across batches without changing the order', () => {
+    const first = { filename: 'PLA', version: 1 };
+    const next = { filename: 'PLA', version: 2 };
+    const other = { filename: 'ASA', version: 1 };
+    assert.deepEqual(mergeProfiles([], [first, other, next]), [next, other]);
+    assert.deepEqual(mergeProfiles([first, other], [next]), [next, other]);
+  });
+});
 
 describe('extractValue', () => {
   it('extracts first element of array', () => {

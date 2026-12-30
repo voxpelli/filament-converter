@@ -3,10 +3,14 @@
   "entry": [
     "converter.js",
     "lib/converter.js",
-    "test/**/*.spec.js"
+    "test/**/*.spec.js",
+    "scripts/vendor.js"
   ],
   "project": [
-    "**/*.js"
+    "**/*.js",
+    "!dist/**"
   ],
-  "ignoreDependencies": []
+  "ignoreDependencies": [
+    "@voxpelli/ast-grep-rules"
+  ]
 }

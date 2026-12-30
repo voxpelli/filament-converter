@@ -16,5 +16,6 @@ jobs:
   test:
     uses: voxpelli/ghatemplates/.github/workflows/test.yml@main
     with:
-      node-versions: '22'
+      node-versions: '24,26'
+      lockfile: true
       os: 'ubuntu-latest'

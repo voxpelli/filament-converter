@@ -18,12 +18,26 @@ Convert [Bambu Studio](https://wiki.bambulab.com/en/bambu-studio/export-filament
 - Add and remove profiles incrementally
 - Keyboard shortcut: `Cmd/Ctrl+O` to open file picker
 
+Each file needs a non-empty `filament_type` (a string or the first entry in an array). If present, `type` must be `filament`. Export a complete profile first if your file only overrides settings inherited from another profile. The converter does not resolve inheritance.
+
+Numeric settings must be finite, non-negative numbers or decimal strings. Density and flow ratio must be positive. Temperatures, hardness and layer counts must be whole numbers. Fan percentages must be whole numbers from 0 to 100. Flags accept JSON booleans, 0 or 1, and the strings `"0"` or `"1"`. Empty slots, `null`, `""` and `"nil"` keep their defaults. For array settings only the first slot is used.
+
+Missing or blank profile names use the filename without `.json`. The preview and INI share the same names. Repeated names receive ` (2)`, ` (3)` and so on, skipping names already present. Brackets become parentheses and line breaks become spaces so names fit in one INI section header.
+
+The preview names skipped files. When filenames repeat, the last valid file replaces the earlier one in place. You can pick the same file again after editing it.
+
+Files read concurrently. Imports take effect in selection order, even when a later file finishes reading first. Clearing the list discards pending imports. Removing another profile keeps the selected filename active.
+
+The importer keeps validated source profiles separate from the preview. Changing a printer or firmware rebuilds the preview and downloadable bundle together. The preview shows the first selected target. A saved preference for a retired printer falls back to the page defaults if no saved targets remain available.
+
 ## Target printers
 
 | Target | Suffix | Volumetric speed | Examples |
 |--------|--------|-----------------|----------|
 | Normal flow | `@NORMAL` | Capped at 15 mm³/s | MK3S, Mini+ |
 | High flow | `@HIGH` | Native (uncapped) | MK4, Core One |
+
+A source speed of zero disables the filament limit. Normal flow applies the 15 mm³/s cap in that case. High flow preserves zero. The converter reserves preset names case-insensitively so a batch can be saved on Windows and macOS.
 
 When both targets are selected, each profile is exported twice with the appropriate suffix (e.g., `addnorth PLA Economy @NORMAL` and `addnorth PLA Economy @HIGH`). When only one target is selected, profiles use their plain name without a suffix.
 
@@ -75,14 +89,24 @@ See the [Bambu Lab wiki](https://wiki.bambulab.com/en/bambu-studio/export-filame
 
 ## Development
 
+Use the latest Node.js 24 or 26 release. CI tests both versions.
+
 ```sh
-npm install
-npm run dev          # starts local server with live reload
-npm run check        # lint + type-check
-npm run test:unit    # 64 unit tests
+npm ci
+npm run dev          # live reload on http://127.0.0.1:3333
+npm run build        # generate the static site in dist/
+npm run check        # lint, ast-grep and type checks
+npm run fix          # apply available ast-grep and ESLint fixes
+npm run test:unit    # converter regression tests
+npx playwright install chromium --only-shell
+npm run e2e          # check both the Pages build and the dev server
 ```
 
-Zero runtime dependencies. Static site -- no build step required for the frontend.
+The development server uses esbuild's watch and serve APIs. Set `PORT` to change the port. It serves the app from memory on loopback and reloads the page when the HTML, CSS, application modules or vendor bundle change.
+
+The application modules stay native ES modules. A relative import map points `@voxpelli/typed-utils` and `@voxpelli/dom-utils` to one local `vendor.js` bundle. Add any new browser imports to `scripts/vendor.js` too. Node tests use the packages directly.
+
+GitHub Pages publishes `dist/`. Run `npm run build` followed by `npm run e2e-serve` to preview those files without the live-reload client.
 
 ## Built with
 

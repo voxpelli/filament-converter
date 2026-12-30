@@ -1,6 +1,7 @@
 import { voxpelli } from '@voxpelli/eslint-config';
 
 export default [
+  { ignores: ['dist/**'] },
   ...voxpelli({
     noMocha: true,
   }),
@@ -11,7 +12,9 @@ export default [
         document: 'readonly',
         Blob: 'readonly',
         URL: 'readonly',
+        HTMLElement: 'readonly',
         HTMLInputElement: 'readonly',
+        HTMLButtonElement: 'readonly',
         console: 'readonly',
         localStorage: 'readonly',
       },
