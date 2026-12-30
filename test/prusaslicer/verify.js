@@ -167,6 +167,7 @@ for (const name of [...names, probe]) assert(profile['filament_profiles'].includ
 
 const probeConfig = await verify(probe, await readFile(single, 'utf8'), {
   temperature: 217,
+  filament_max_volumetric_speed: 15,
   first_layer_temperature: 222,
   bed_temperature: 56,
   first_layer_bed_temperature: 57,
@@ -189,7 +190,7 @@ await run(['--load', probeConfig, '--export-gcode', '--no-binary-gcode', '--outp
 const gcode = await readFile(output, 'utf8');
 const lines = gcode.split(/\r?\n/u);
 for (const command of ['M572 S0.037', 'M104 S222', 'M140 S57', 'M104 S217', 'M140 S56',
-  '; filament_retract_length = 0.613', '; filament_wipe = 0']) {
+  '; filament_max_volumetric_speed = 15', '; filament_retract_length = 0.613', '; filament_wipe = 0']) {
   assert(lines.some(line => line === command || line.startsWith(command + ' ')), command);
 }
 process.stdout.write('Verified sliced temperatures, pressure advance and retraction settings\n');

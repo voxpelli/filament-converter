@@ -25,6 +25,25 @@ function values (raw, calibrated) {
 }
 
 describe('native PrusaSlicer presets', () => {
+  it('caps an unlimited source only for normal flow in both formats', () => {
+    for (const speed of [0, ['0.0']]) {
+      const profiles = [{ filename: 'PLA', rawConfig: { filament_type: 'PLA', filament_max_volumetric_speed: speed } }];
+      const ini = createPreview(profiles, undefined, ['standard', 'coreone'], 'marlin');
+      assert(ini?.output.kind === 'ini');
+      assert.equal(ini.active.converted._wasCapped, true);
+      assert.equal(ini.active.converted._rawMVS, 0);
+      assert.deepEqual(ini.output.ini.match(/^filament_max_volumetric_speed = .*$/gmu),
+        ['filament_max_volumetric_speed = 15', 'filament_max_volumetric_speed = 0']);
+      const yaml = createPreview(profiles, undefined, ['standard', 'coreone'], 'marlin', { useYaml: true });
+      assert(yaml?.output.kind === 'native');
+      assert.deepEqual(yaml.output.files.map(file => {
+        const preset = /** @type {unknown} */ (parse(file.yaml));
+        assert(isObject(preset) && isObject(preset['values']));
+        return preset['values']['filament_max_volumetric_speed'];
+      }), [15, 0]);
+    }
+  });
+
   it('reserves numbered originals after Unicode, case and filename normalization', () => {
     const profiles = ['A@B', 'a:b', 'Ａ B (2)', 'A/B'].map((name, i) => ({
       filename: String(i), rawConfig: { name, filament_type: 'PLA', filament_max_volumetric_speed: 25 },

@@ -21,6 +21,7 @@ test('exports a calibrated YAML and an uncalibrated batch', { tag: '@slicer' }, 
   await page.locator('input[value="coreone"]').uncheck();
   await input.setInputFiles(filament('PLA', {
     name: 'Probe',
+    filament_max_volumetric_speed: 0,
     pressure_advance: '0.99',
     nozzle_temperature: 217,
     nozzle_temperature_initial_layer: 222,
@@ -40,6 +41,7 @@ test('exports a calibrated YAML and an uncalibrated batch', { tag: '@slicer' }, 
   await page.locator('#native').check();
   await expect(page.locator('#pa-group')).not.toHaveClass(/show/u);
   await expect(page.locator('#preview-list')).not.toContainText('0.99');
+  await expect(page.locator('#preview-list')).toContainText('15 (capped from unlimited)');
   await advance.fill('-1');
   await expect(button).toBeDisabled();
   await advance.fill('0.037');

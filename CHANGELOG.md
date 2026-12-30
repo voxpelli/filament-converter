@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+* Export native PrusaSlicer 3 presets. The beta1 import check now verifies
+  the normal-flow cap in both the imported preset and sliced G-code.
+
 ### Fixed
 
 * Apply the 15 mm³/s normal-flow cap when the source has no filament limit.
